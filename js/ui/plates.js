@@ -29,7 +29,7 @@ const bar = e => (isBar(e) ? S().settings.bar?.[units()] ?? BARS[units()][0] : 0
 function open() {
   const e = ex(cur.exId), u = units(), load = isBar(e) || isPlateLoaded(e);
   modal(`<h2>${T('Plates & warm-up')}</h2><p class="mute">${esc(e.name)}</p>
-    <label class="form">${T('Working weight')} (${u})<input type="number" inputmode="decimal" step="0.5" id="plTotal" value="${cur.total || ''}" data-i="plTotal"></label>
+    <label class="form">${T('Working weight')} (${u})<input type="number" inputmode="decimal" step="any" id="plTotal" value="${cur.total || ''}" data-i="plTotal"></label>
     ${isBar(e) ? `<p class="lbl">${T('Bar')}</p><div class="chips">${BARS[u].map(b => `<button class="chip${bar(e) === b ? ' on' : ''}" data-a="plBar" data-v="${b}">${b ? `${b} ${u}` : T('No bar')}</button>`).join('')}</div>` : ''}
     <div id="plOut">${out()}</div>
     ${load ? `<details><summary>${T('Plates at my gym')}</summary><div class="chips">${PLATES[u].map(p => `<button class="chip${plates().includes(p) ? ' on' : ''}" data-a="plHas" data-v="${p}">${p}</button>`).join('')}</div></details>` : ''}`);

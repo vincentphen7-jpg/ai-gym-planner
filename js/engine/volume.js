@@ -1,6 +1,8 @@
 // Training volume calculations (pure).
 import { getExercise, PATTERNS, isTimed } from '../data/exercises.js';
 import { sum } from './util.js';
+import { isDone, isWorking, itemStatus } from './work.js';
+export { isWorking };
 
 export const LOAD_CLASS = { bb: 'free', db: 'free', db1: 'free', machine: 'machine', cable: 'machine', bw: 'bodyweight', wbw: 'bodyweight', abw: 'bodyweight', band: 'other', time: 'other', cardio: 'other' };
 
@@ -20,21 +22,21 @@ export function effectiveLoad(ex, weight, bodyweight) {
 }
 
 export function setVolume(ex, set, bodyweight) {
-  if (!set.done || set.type === 'warmup' || isTimed(ex)) return 0;
+  if (!isWorking(set) || isTimed(ex)) return 0;
   const reps = +set.reps || 0;
   return effectiveLoad(ex, set.weight, bodyweight) * reps * (ex.uni ? 2 : 1);
 }
 
-export function isWorking(set) { return set.done && set.type !== 'warmup'; }
-
 // Full session statistics.
 export function sessionStats(session, custom = [], bodyweight = 75) {
   const perEx = [], perMuscle = {}, setsPerMuscle = {}, byClass = { free: 0, machine: 0, bodyweight: 0, other: 0 };
+  const statuses = { completed: 0, partial: 0, skipped: 0, replaced: 0, open: 0 };
   let totalVol = 0, totalReps = 0, workSets = 0, totalSets = 0, wSum = 0, wN = 0, restSum = 0, restN = 0;
   for (const it of session.exercises || []) {
     const ex = getExercise(it.exId, custom);
     if (!ex) continue;
-    const done = (it.sets || []).filter(s => s.done);
+    const done = (it.sets || []).filter(isDone), status = itemStatus(it, !!session.endedAt || !session.startedAt);
+    statuses[status]++;
     const work = done.filter(isWorking);
     const vol = sum(work, s => setVolume(ex, s, bodyweight));
     const reps = sum(work, s => +s.reps);
@@ -47,28 +49,28 @@ export function sessionStats(session, custom = [], bodyweight = 75) {
     for (const m of ex.primary) { perMuscle[m] = (perMuscle[m] || 0) + vol; setsPerMuscle[m] = (setsPerMuscle[m] || 0) + work.length; }
     for (const m of ex.secondary) setsPerMuscle[m] = (setsPerMuscle[m] || 0) + work.length * 0.5;
     const best = work.reduce((b, s) => (+s.weight > (b?.weight ?? -1) ? s : b), null);
-    perEx.push({ uid: it.uid, exId: ex.id, name: ex.name, volume: vol, sets: work.length, reps, best, loadClass: LOAD_CLASS[ex.load] });
+    perEx.push({ uid: it.uid, exId: ex.id, name: ex.name, volume: vol, sets: work.length, reps, best, status, removedSets: it.removedSets || 0, loadClass: LOAD_CLASS[ex.load] });
   }
   const durMin = session.endedAt && session.startedAt ? Math.max(1, (session.endedAt - session.startedAt - (session.pausedMs || 0)) / 60000) : null;
   return {
     totalVolume: totalVol, totalReps, workingSets: workSets, totalSets, perExercise: perEx, perMuscle, setsPerMuscle, byClass,
     avgWeight: wN ? wSum / wN : 0, avgRest: restN ? restSum / restN : 0,
     volumePerMin: durMin ? totalVol / durMin : 0,
-    exercisesCompleted: perEx.filter(e => e.sets > 0).length,
+    exercisesCompleted: new Set(perEx.filter(e => e.sets > 0).map(e => e.exId)).size, statuses,
   };
 }
 
 // Compare exercise-specific volume vs. the previous session containing that exercise.
+// An exercise can appear twice in one session (swapped away and back), so its sets are added up.
 export function compareWithPrevious(session, history, custom, bodyweight) {
   const out = [];
   const prior = history.filter(h => h.id !== session.id && h.endedAt && h.endedAt < (session.endedAt || Date.now())).sort((a, b) => b.endedAt - a.endedAt);
-  for (const it of session.exercises || []) {
-    const ex = getExercise(it.exId, custom); if (!ex) continue;
-    const cur = sum((it.sets || []).filter(isWorking), s => setVolume(ex, s, bodyweight));
-    const prevSess = prior.find(h => h.exercises.some(e => e.exId === it.exId && e.sets.some(isWorking)));
-    if (!prevSess) { out.push({ exId: ex.id, name: ex.name, cur, prev: null, delta: null }); continue; }
-    const pit = prevSess.exercises.find(e => e.exId === it.exId);
-    const prev = sum(pit.sets.filter(isWorking), s => setVolume(ex, s, bodyweight));
+  const setsOf = (h, id) => (h.exercises || []).filter(e => e.exId === id).flatMap(e => (e.sets || []).filter(isWorking));
+  for (const id of new Set((session.exercises || []).map(i => i.exId))) {
+    const ex = getExercise(id, custom), sets = setsOf(session, id); if (!ex || !sets.length) continue;
+    const vol = l => sum(l, s => setVolume(ex, s, bodyweight)), cur = vol(sets);
+    const prevSess = prior.find(h => setsOf(h, id).length);
+    const prev = prevSess ? vol(setsOf(prevSess, id)) : null;
     out.push({ exId: ex.id, name: ex.name, cur, prev, delta: prev ? (cur - prev) / prev : null });
   }
   return out;

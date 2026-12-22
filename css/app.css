@@ -307,3 +307,23 @@ main>.top .icon,.atop .icon,main>.btn.ghost,main>.row .btn.ghost,.coach>.top .bt
 .warnnote p{margin:0 0 8px}
 /* short screens: keep the whole set, down to the big button, in view */
 @media (max-height:760px){.cur-ex{min-height:150px}.now>.tile{padding:8px 14px 12px}.now input{height:58px;font-size:min(54px,15vw)}.now .pm button{min-height:46px}.btn.done-set{min-height:70px}}
+
+/* ---- 1.6 ---- */
+#health{max-width:692px;margin:calc(12px + var(--safe-t)) auto 0;padding:14px 16px;border-radius:var(--r);background:color-mix(in srgb,var(--warn-bg) var(--tint),var(--card2));color:var(--ink)}
+@media(max-width:720px){#health{margin-left:14px;margin-right:14px}}
+.choices .btn.full{margin-top:0}
+.stack-list.choices{gap:10px;margin:14px 0}.choices p{margin:-4px 4px 4px}
+.progcard .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0}
+.setcol{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px;font-weight:700;font-size:14px}.setcol small{font-weight:500;color:var(--mute)}
+.prog-d{margin-top:10px}
+.five{border:0;padding:0;margin:0}.five legend{font-size:14px;color:var(--mute);padding:0;margin-bottom:4px}.five>div{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.five label{display:block;position:relative}.five input{position:absolute;opacity:0;inset:0;width:100%;min-height:0}.five span{display:grid;place-items:center;min-height:46px;border-radius:16px;background:var(--card2);border:1.5px solid var(--line);color:var(--ink);font-weight:700}
+.five input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.five input:focus-visible+span{outline:3px solid var(--data);outline-offset:2px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px}
+.recmap [data-m]{cursor:pointer}
+.warmq{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;background:var(--card);border-radius:18px;padding:6px 6px 6px 14px;margin:0 0 8px}.warmq .btn{background-clip:padding-box}.warmq .row{margin:0;gap:6px}
+.list.points li{align-items:center}.list.points .row{flex:none}
+.short .btn{white-space:normal;padding-top:8px;padding-bottom:8px;text-align:left}
+.list.dates b{white-space:nowrap}
+@media(max-width:350px){.kpis div{padding:10px 4px}.kpis b{font-size:17px}}
+@media(min-width:900px){[data-route=home] .card.backup{grid-column:1/-1}}

@@ -11,10 +11,12 @@ import { LIMITS } from '../engine/limits.js';
 import { MUSCLES, allExercises, canDo } from '../data/exercises.js';
 import { gymEquipSet } from '../engine/generator.js';
 import { fromDisplay, uid, localDate, parseLocalDate, deepClone } from '../engine/util.js';
-import { estimateSession } from '../engine/calories.js';
 import { PROGRAMME } from '../data/programme.js';
 import { programmeWeek } from '../engine/programme.js';
 import { canLoad } from './plates.js';
+import { begin } from './start.js';
+import { progressCard } from './exercise.js';
+import { extrasFor } from '../engine/generator.js';
 import { go } from '../app.js';
 export const SET_TYPES = [['warmup', 'Warm-up'], ['working', 'Working'], ['drop', 'Drop'], ['superset', 'Superset'], ['failure', 'Failure'], ['backoff', 'Back-off']];
 import { QUICK_CATS, legend, progButtons } from './home.js';
@@ -38,7 +40,7 @@ export function renderGenerator() {
   <section class="card"><div class="hd"><h3>${T('Gym')}</h3><button class="gym" data-a="pickGym">${esc(store.activeGym().name)} ▾</button></div>
   <p class="lbl">${T('How long do you have?')}</p>
   ${chips([...DURATIONS.map(d => [d, d + ' ' + T('min')]), ['custom', T('Custom')]], { name: 'minutes', selected: gen.minutes === 'custom' ? 'custom' : minutes, action: 'genPick' })}
-  ${gen.minutes === 'custom' ? `<label class="inline">${T('Minutes')} <input type="number" id="customMin" inputmode="numeric" min="10" max="240" value="${esc(gen.custom || 50)}" data-c="customMin"></label>` : ''}
+  ${gen.minutes === 'custom' ? `<label class="inline">${T('Minutes')} <input type="number" id="customMin" inputmode="numeric" min="5" max="240" value="${esc(gen.custom || 50)}" data-c="customMin"></label>` : ''}
   <button class="btn big full outline" data-a="justPlan">⚡ ${T('Just plan my workout')}</button>
   <p class="lbl">${T('What to train')}</p>
   ${chips(QUICK_CATS.filter(c => c !== 'ai').concat(['custom']).map(c => [c, T(CATEGORIES[c].name)]), { name: 'category', selected: gen.category, action: 'genPick' })}
@@ -53,7 +55,7 @@ export function renderGenerator() {
   <button class="btn big full" data-a="genGo">${T('Generate workout')}</button></section>`;
 }
 const MACHINES = ['smith', 'chest_press', 'pec_deck', 'lat_pulldown', 'seated_row', 'shoulder_press', 'leg_press', 'leg_ext', 'leg_curl', 'hack_squat', 'calf_machine', 'abductor_machine', 'assisted_pullup'];
-function genMinutes() { return gen.minutes === 'custom' ? Math.max(10, Math.min(240, +gen.custom || 50)) : (gen.minutes || S().profile.sessionMin || 45); }
+function genMinutes() { return gen.minutes === 'custom' ? Math.max(5, Math.min(240, +gen.custom || 50)) : (gen.minutes || S().profile.sessionMin || 45); }
 function avoidList() { return gen.avoid.flatMap(a => a === 'machines' ? MACHINES : [a]); }
 on('genPick', el => {
   const n = el.dataset.name, v = el.dataset.v;
@@ -100,7 +102,7 @@ export function renderPlan() {
   if (!p) return `${tabs('plan')}<section class="card empty-state"><h2>${T('No plan yet')}</h2><p class="mute">${T('Generate a workout to see it here.')}</p><a class="btn" href="#workout">${T('Generate workout')}</a></section>`;
   const est = p.estimate || wf.recalc(p).estimate;
   const s = S();
-  const cal = estimateSession(p, { weightKg: s.profile.weight, custom: s.customExercises, intensity: s.profile.intensity });
+  const cal = wf.calories(p, { weightKg: s.profile.weight });
   const over = est.totalMin > p.minutes * 1.05;
   return `${tabs('plan')}
   <section class="card plan-head">
@@ -111,6 +113,7 @@ export function renderPlan() {
     ${(p.notes || []).map(n => `<p class="note">${esc(T(n))}</p>`).join('')}
     ${p.protect?.injuries.some(k => !S().profile.injuries.includes(k)) ? `<p class="note">🛡 ${T('Protected in this workout only: {0}.', p.protect.injuries.filter(k => !S().profile.injuries.includes(k)).map(k => T(LIMITS[k].label)).join(', '))}</p>` : ''}
     ${blockedIn(p).length ? `<div class="note warnnote"><p>⚠ ${T('{0} exercises in this plan use a body part you limited.', blockedIn(p).length)}</p><button class="btn small" data-a="swapLimited">${T('Swap or remove them')}</button></div>` : ''}
+    ${shortNote(p, est)}
     <button class="btn big full" data-a="startDraft" ${p.exercises.some(i => !i.skipped) ? '' : 'disabled'}>▶ ${T('Start workout')}</button>
   </section>
   <section class="card"><h3>${T('Warm-up')} · ${p.warmup.minutes} ${T('min')}</h3><ul class="dots">${p.warmup.items.map(i => `<li>${esc(T(i))}</li>`).join('')}</ul></section>
@@ -120,11 +123,26 @@ export function renderPlan() {
   <p class="mute small">* ${T('Calories are estimates.')}</p>`;
 }
 
+// The plan is clearly shorter than asked: say why and offer extras, without filling time with repeats.
+const WHY_SHORT = {
+  volume: 'More sets of the same muscles would mostly add fatigue, so the plan stops here.', limits: 'Your limitations leave fewer suitable exercises.',
+  equipment: 'This gym has fewer different exercises for these muscles.', recovery: 'Some of these muscles still look tired, so they get fewer sets.', programme: 'Your programme has a fixed number of exercises.',
+};
+function shortNote(p, est) {
+  const gap = p.minutes - est.totalMin; if (!p.shortfall || p.shortfall.accepted || gap <= Math.max(1.5, p.minutes * 0.05)) return '';
+  const x = extrasFor(p, wf.planCtx(p));
+  return `<div class="note short"><p><b>${T('About {0} min instead of {1}.', Math.round(est.totalMin), p.minutes)}</b> ${p.shortfall.reasons.map(k => T(WHY_SHORT[k])).join(' ')}</p><div class="row wrap">
+    ${x.cardio ? `<button class="btn small" data-a="extra" data-k="cardio">+ ${T('{0} min easy cardio', x.cardio)}</button>` : ''}${x.mobility ? `<button class="btn small" data-a="extra" data-k="mobility">+ ${T('{0} min mobility', x.mobility)}</button>` : ''}${x.accessory ? `<button class="btn small" data-a="extra" data-k="accessory">+ ${esc(x.accessory.name)}</button>` : ''}
+    <button class="btn small ghost" data-a="extraOk">${T('Keep it short')}</button></div></div>`;
+}
+on('extra', el => { if (!wf.addExtraTo(el.dataset.k)) toast(T('No suitable exercise for this gym')); go(); });
+on('extraOk', () => { store.update(st => { if (st.draft?.shortfall) st.draft.shortfall.accepted = true; }); go(); });
+
 const blockedIn = p => { const s = S(), bad = limitedIds(wf.profileFor(p), s.customExercises); return p.exercises.filter(i => !i.skipped && bad.has(i.exId)); };
 // Old plans, templates and repeated workouts can predate a limitation.
 on('swapLimited', () => {
   const cur = S().draft;
-  if (cur.prog) { wf.programme(cur.prog, cur.version, cur.protect); toast(T('Plan updated')); return go(); } // rebuilt as a balanced session
+  if (cur.prog) { wf.programme(cur.prog, cur.exact ? cur.minutes : cur.version, cur.protect, cur.exact); toast(T('Plan updated')); return go(); } // rebuilt as a balanced session
   savePlan('draft', p => { for (const it of blockedIn(p)) {
     const alt = alternatives(it.exId, 'preference', wf.planCtx(p), 40).find(a => !p.exercises.some(x => x !== it && fam(ex(x.exId)) === fam(a.ex)));
     if (alt) replaceInPlan(p, it.uid, alt.ex.id, wf.planCtx(p)); else p.exercises = p.exercises.filter(x => x.uid !== it.uid);
@@ -166,7 +184,7 @@ export function planCard(it, i, p, mode) {
     </div>
     ${isOpen ? `<div class="pc-body">
       <details ${mode === 'draft' ? 'open' : ''}><summary>${T('Why this exercise')}</summary><ul class="dots">${(it.reason || []).map(r => `<li>${esc(T(r))}</li>`).join('')}<li>${T('Intensity')}: RPE ${it.rpe?.join('–') || '7–8'}</li></ul>
-      ${rec.reason ? `<p class="note">${esc(T(rec.reason))}</p>` : ''}
+      ${progressCard(it.exId, it)}
       ${rec.suggestedWeight ? `<button class="btn small" data-a="acceptW" data-uid="${it.uid}" data-mode="${mode}">${T('Accept')} ${W(rec.suggestedWeight)}</button>` : ''}</details>
       <table class="sets-t"><thead><tr><th>#</th><th>${T('Type')}</th><th>${T('Weight')}</th><th>${T('Target')}</th><th></th></tr></thead><tbody>
       ${it.sets.map((s, k) => `<tr class="${s.done ? 'done' : ''}"><td>${k + 1}</td><td><select data-c="setType" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" ${s.done ? 'disabled' : ''}>${SET_TYPES.map(([t, l]) => `<option value="${t}" ${s.type === t ? 'selected' : ''}>${T(l)}</option>`).join('')}</select></td>
@@ -189,17 +207,18 @@ export function planCard(it, i, p, mode) {
 }
 
 const item = (p, u) => p.exercises.find(i => i.uid === u);
+const byHand = it => { it.manual = true; return it; }; // time adjustments change these last
 on('toggleCard', el => { const u = el.dataset.uid; open.has(u) ? open.delete(u) : open.add(u); go(); });
 on('planName', el => store.update(st => { if (st.draft) st.draft.name = el.value; }, { silent: true }));
 on('planCool', el => { savePlan('draft', p => { p.cooldownOn = el.checked; }); go(); });
 on('move', el => { savePlan(el.dataset.mode, p => { const i = p.exercises.findIndex(x => x.uid === el.dataset.uid), j = i + +el.dataset.d; if (j < 0 || j >= p.exercises.length) return; const [x] = p.exercises.splice(i, 1); p.exercises.splice(j, 0, x); }); go(); });
-on('setType', el => { savePlan(el.dataset.mode, p => { item(p, el.dataset.uid).sets[+el.dataset.k].type = el.value; }); go(); });
-on('setW', el => { savePlan(el.dataset.mode, p => { const it = item(p, el.dataset.uid); const k = +el.dataset.k; const v = el.value === '' ? '' : Math.round(fromDisplay(+el.value, S().settings.units) * 100) / 100; const old = it.sets[k].weight; it.sets.forEach((s, j) => { if (j === k || (j > k && !s.done && s.type === it.sets[k].type && s.weight === old)) { s.weight = v; delete s.typed?.w; } }); }); go(); });
-on('setR', el => { savePlan(el.dataset.mode, p => { item(p, el.dataset.uid).sets[+el.dataset.k].targetReps = +el.value || ''; }); go(); });
-on('setRest', el => { savePlan(el.dataset.mode, p => { item(p, el.dataset.uid).rest = Math.max(0, +el.value || 0); }); go(); });
-on('addSet', el => { savePlan(el.dataset.mode, p => { const it = item(p, el.dataset.uid); const last = it.sets[it.sets.length - 1]; it.sets.push(mkSet(it.sets.length + 1, last?.weight ?? '', last?.targetReps || it.repMax)); }); go(); });
-on('delSet', el => { savePlan(el.dataset.mode, p => { const it = item(p, el.dataset.uid); if (it.sets.length > 1) it.sets.splice(+el.dataset.k, 1); it.sets.forEach((s, j) => s.n = j + 1); }); go(); });
-on('skip', el => { savePlan(el.dataset.mode, p => { const it = item(p, el.dataset.uid); it.skipped = !it.skipped; }); go(); });
+on('setType', el => { savePlan(el.dataset.mode, p => { byHand(item(p, el.dataset.uid)).sets[+el.dataset.k].type = el.value; }); go(); });
+on('setW', el => { savePlan(el.dataset.mode, p => { const it = byHand(item(p, el.dataset.uid)); const k = +el.dataset.k; const v = el.value === '' ? '' : Math.round(fromDisplay(+el.value, S().settings.units) * 100) / 100; const old = it.sets[k].weight; it.sets.forEach((s, j) => { if (j === k || (j > k && !s.done && s.type === it.sets[k].type && s.weight === old)) { s.weight = v; delete s.typed?.w; } }); }); go(); });
+on('setR', el => { savePlan(el.dataset.mode, p => { byHand(item(p, el.dataset.uid)).sets[+el.dataset.k].targetReps = Math.max(0, Math.min(999, +el.value)) || ''; }); go(); });
+on('setRest', el => { savePlan(el.dataset.mode, p => { const it = byHand(item(p, el.dataset.uid)); it.rest = it.restBase = Math.max(0, Math.min(900, +el.value || 0)); }); go(); });
+on('addSet', el => { savePlan(el.dataset.mode, p => { const it = byHand(item(p, el.dataset.uid)); if (it.skipped) it.skipped = false; const last = it.sets[it.sets.length - 1]; it.sets.push(mkSet(it.sets.length + 1, last?.weight ?? '', last?.targetReps || it.repMax)); }); go(); });
+on('delSet', el => { savePlan(el.dataset.mode, p => { const it = byHand(item(p, el.dataset.uid)), k = +el.dataset.k; if (it.sets.length > 1 && !it.sets[k]?.done) { it.sets.splice(k, 1); if (p.startedAt) it.removedSets = (it.removedSets || 0) + 1; } it.sets.forEach((s, j) => s.n = j + 1); }); go(); });
+on('skip', el => { savePlan(el.dataset.mode, p => { const it = item(p, el.dataset.uid); it.skipped = !it.skipped; delete it.cutAll; }); go(); });
 on('dropset', el => { savePlan(el.dataset.mode, p => { const it = item(p, el.dataset.uid); it.dropSet = !it.dropSet; }); go(); });
 on('superset', el => {
   savePlan(el.dataset.mode, p => {
@@ -216,11 +235,11 @@ on('removeEx', el => {
   lastUndo = { mode, plan: before }; toast(T('Remove') + ' ✓', { a: 'undoPlan', label: T('Undo') }); go();
 });
 let lastUndo = null;
-on('undoPlan', () => { if (!lastUndo) return; const { mode, plan } = lastUndo; if (mode === 'active') wf.mutateActive(a => { a.exercises = plan.exercises; }); else wf.setDraft(plan); lastUndo = null; go(); });
-on('acceptW', el => { savePlan(el.dataset.mode, p => { const it = item(p, el.dataset.uid); const w = it.rec.suggestedWeight; it.sets.forEach(s => { if (!s.done && s.type !== 'warmup') { s.weight = w; delete s.typed?.w; } }); it.rec = { ...it.rec, suggestedWeight: null, reason: `Weight set to ${w} kg. Aim for ${it.repMin}+ reps.` }; }); go(); });
+on('undoPlan', () => { if (!lastUndo) return; const { mode, plan } = lastUndo; if (mode === 'active') wf.mutateActive(a => { plan.exercises.forEach((x, i) => { if (!a.exercises.some(y => y.uid === x.uid)) a.exercises.splice(i, 0, x); }); }); /* sets done in the meantime stay */ else wf.setDraft(plan); lastUndo = null; go(); });
+on('acceptW', el => { savePlan(el.dataset.mode, p => { const it = item(p, el.dataset.uid); const w = it.rec.suggestedWeight; it.sets.forEach(s => { if (!s.done && s.type !== 'warmup') { s.weight = w; if (w > (+it.rec.weight || 0)) s.targetReps = it.repMin; delete s.typed?.w; } }); it.rec = { ...it.rec, suggestedWeight: null, targets: it.sets.filter(s => s.type !== 'warmup').map(s => ({ weight: s.weight, reps: s.targetReps })), reason: `Weight set to ${w} kg. Aim for ${it.repMin}+ reps.` }; }); go(); });
 on('info', el => openExercise(el.dataset.id));
-on('startDraft', () => { wf.startFromDraft(); go('active'); });
-on('regen', () => { const p = S().draft; if (p.prog) wf.programme(p.prog, p.version, p.protect); else wf.generate({ protect: p.protect, minutes: p.minutes, category: p.category, muscles: p.category === 'custom' || p.category === 'ai' ? p.muscles : [], cooldownOn: p.cooldownOn, seed: Date.now() }); go(); });
+on('startDraft', () => begin(() => S().draft));
+on('regen', () => { const p = S().draft; if (p.prog) wf.programme(p.prog, p.exact ? p.minutes : p.version, p.protect, p.exact); else wf.generate({ protect: p.protect, excludeEquip: p.avoid, minutes: p.minutes, category: p.category, muscles: p.category === 'custom' || p.category === 'ai' ? p.muscles : [], cooldownOn: p.cooldownOn, seed: Date.now() }); go(); });
 on('saveTpl', () => { const p = deepClone(S().draft); store.update(st => { delete p.protect; st.templates.unshift({ ...p, id: uid('tpl'), savedAt: Date.now() }); }); toast(T('Template saved')); });
 
 // Drag & drop reordering with pointer events (works with touch and mouse).
@@ -248,7 +267,8 @@ document.addEventListener('pointerup', () => {
 });
 
 // ---------- replace flow ----------
-const REASONS = [['equipment', 'Equipment unavailable'], ['occupied', 'Machine currently occupied'], ['too_hard', 'Exercise too difficult'], ['too_easy', 'Exercise too easy'], ['discomfort', 'Physical discomfort'], ['preference', 'Personal preference']];
+const REASONS = [['occupied', 'Machine currently occupied'], ['equipment', 'Equipment unavailable'], ['too_hard', 'Exercise too difficult'], ['too_easy', 'Exercise too easy'], ['discomfort', 'Discomfort or pain'], ['preference', 'Personal preference'], ['variation', 'Want another variation']];
+const LASTING = ['too_hard', 'too_easy', 'discomfort', 'preference', 'variation']; // about the exercise, not about today's gym
 let rep = null;
 export function openReplace(uidv, mode, reason = null) {
   const p = planOf(mode); const it = item(p, uidv); if (!it) return;
@@ -259,17 +279,24 @@ export function openReplace(uidv, mode, reason = null) {
     <p class="lbl">${T('Why are you replacing it?')}</p>
     ${chips(REASONS.map(([k, l]) => [k, T(l)]), { name: 'reason', selected: reason, action: 'repReason' })}
     ${reason ? `<p class="lbl">${T('Suggested alternatives')}</p>${alts.length ? `<div class="stack-list">${alts.map(a => `<button class="rowlink" data-a="repPick" data-id="${a.ex.id}">${thumb(a.ex.id)}<div><b>${esc(a.ex.name)}</b><p class="mute small">${esc(a.note.split(' · ').map(x => T(x)).join(' · '))} · ${a.ex.primary.map(ML).join(', ')}</p></div><span>›</span></button>`).join('')}</div>` : `<p class="mute">${T("No suitable alternative with this gym's equipment.")}</p>`}
-    <label class="switch"><input type="checkbox" data-c="repRemember" ${rep.remember ? 'checked' : ''}> ${T('Remember my preference')}</label>` : ''}`);
+    ${LASTING.includes(reason) ? `<label class="switch"><input type="checkbox" data-c="repRemember" ${rep.remember ? 'checked' : ''}> ${T('Remember my preference')}</label>`
+      : `<p class="mute small">${T(reason === 'equipment' ? 'It is left out for the rest of this workout only. Your gym list does not change.' : 'Only this exercise changes. The machine can still be picked later.')}</p>`}
+    ${reason === 'discomfort' ? `<p class="note">${T('Stop this exercise if it hurts. Do not train through pain.')} <a href="#profile" data-a="goLimits">${T('Protect a body part')}</a></p>` : ''}` : ''}`);
 }
 on('replace', el => openReplace(el.dataset.uid, el.dataset.mode));
 on('repReason', el => openReplace(rep.uid, rep.mode, el.dataset.v));
 on('repRemember', el => { rep.remember = el.checked; });
+let moreMode = 'draft';
+on('swapMissing', () => { let n = 0; const f = x => { n = wf.swapUnavailable(x); }; if (moreMode === 'active') wf.mutateActive(f); else store.update(st => { if (st.draft) f(st.draft); }); toast(T('{0} exercises swapped', n)); go(); });
 on('repPick', el => {
   const { uid: u, mode, remember, reason } = rep;
-  const p = planOf(mode); const old = item(p, u);
-  if (mode === 'active') wf.replaceActive(u, el.dataset.id, remember, reason);
-  else { store.update(st => { replaceInPlan(st.draft, u, el.dataset.id, wf.ctx()); }); if (remember) wf.rememberPref(old.exId, el.dataset.id, reason); }
-  closeModal(); toast(`${old.name} → ${ex(el.dataset.id).name}`); go();
+  const old = item(planOf(mode), u); if (!old) return closeModal();
+  const keep = remember && LASTING.includes(reason);
+  if (reason === 'equipment') (mode === 'active' ? wf.mutateActive : f => store.update(st => f(st.draft)))(x => wf.markUnavailable(x, old.exId));
+  if (mode === 'active') wf.replaceActive(u, el.dataset.id, keep, reason);
+  else { store.update(st => { replaceInPlan(st.draft, u, el.dataset.id, wf.planCtx(st.draft)); }); if (keep) wf.rememberPref(old.exId, el.dataset.id, reason); }
+  const more = reason === 'equipment' ? wf.usesUnavailable(planOf(mode)).length : 0; moreMode = mode;
+  closeModal(); if (more) toast(T('{0} more exercises need it', more), { a: 'swapMissing', label: T('Swap them') }); else toast(`${old.name} → ${ex(el.dataset.id).name}`); go();
 });
 
 // ---------- add exercise ----------
@@ -289,7 +316,7 @@ on('addEx', el => openAdd(el.dataset.mode));
 on('addSearch', el => { addQ = el.value; $('#addList').innerHTML = addResults(); });
 on('addPick', el => {
   const e = ex(el.dataset.id);
-  const add = p => { const it = buildItem(e, S().profile, S().history, p.minutes <= 30, ['Added by you'], e.primary[0]); p.exercises.push(it); };
+  const add = p => { const it = buildItem(e, S().profile, S().history, p.minutes <= 30, ['Added by you'], e.primary[0]); byHand(it); p.exercises.push(it); };
   if (addMode === 'active') wf.mutateActive(a => { add(a); wf.recalc(a); });
   else if (S().draft) savePlan('draft', add);
   else { const plan = { id: uid('plan'), name: 'Custom Workout', category: 'custom', muscles: [...e.primary], minutes: 45, createdAt: Date.now(), warmup: { minutes: 5, items: ['5 min light cardio and dynamic mobility'] }, cooldown: { minutes: 4, items: ['Light stretching'] }, cooldownOn: false, exercises: [], notes: [] }; add(plan); wf.setDraft(plan); }
@@ -355,6 +382,6 @@ export function renderTemplates() {
   return `${tabs('templates')}<section class="card">${t.length ? `<ul class="tlist">${t.map(x => `<li><div><b>${esc(T(x.name))}</b><p class="mute small">${x.exercises.length} ${T('Exercises')} · ${x.minutes} ${T('min')} · ${esc(dateLabel(x.savedAt))}</p></div><div class="row"><button class="btn small" data-a="tplStart" data-id="${x.id}">${T('Start')}</button><button class="btn small ghost" data-a="tplLoad" data-id="${x.id}">${T('Edit')}</button><button class="btn small danger" data-a="tplDel" data-id="${x.id}">×</button></div></li>`).join('')}</ul>` : `<p class="mute">${T('Save a plan as a template to reuse it here.')}</p>`}</section>`;
 }
 const tpl = id => S().templates.find(x => x.id === id);
-on('tplStart', el => { const p = wf.repeatSession(tpl(el.dataset.id)); if (blockedIn(p).length) { wf.setDraft(p); go('plan'); return; } wf.startPlan(p); go('active'); });
+on('tplStart', el => { const p = wf.repeatSession(tpl(el.dataset.id)); if (blockedIn(p).length) { wf.setDraft(p); go('plan'); return; } begin(() => p); });
 on('tplLoad', el => { wf.setDraft(wf.repeatSession(tpl(el.dataset.id))); go('plan'); });
 on('tplDel', el => { store.update(st => { st.templates = st.templates.filter(x => x.id !== el.dataset.id); }); go(); });

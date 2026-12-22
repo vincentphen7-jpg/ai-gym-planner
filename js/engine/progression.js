@@ -1,6 +1,6 @@
 // Progressive overload: double progression, e1RM, PRs (pure).
 import { getExercise, isTimed } from '../data/exercises.js';
-import { INC, roundLoad, sum } from './util.js';
+import { INC, clamp, roundLoad, sum } from './util.js';
 import { isWorking, setVolume } from './volume.js';
 
 export function e1rm(weight, reps) {
@@ -11,7 +11,9 @@ export function e1rm(weight, reps) {
 }
 
 const LOWER = new Set(['quads', 'hamstrings', 'glutes']);
-export function increment(ex) {
+// Smallest useful jump. Profile → "Weight steps" can set it per kind of equipment (kg).
+export function increment(ex, profile) {
+  const own = +profile?.increments?.[ex.load]; if (own > 0) return own;
   const base = INC[ex.load] || 0;
   if (ex.load === 'bb' && ex.mech === 'c' && ex.primary.some(m => LOWER.has(m))) return 5;
   if (ex.load === 'machine' && !ex.primary.some(m => LOWER.has(m))) return 2.5; // upper-body stacks: smaller jumps
@@ -22,7 +24,7 @@ export function increment(ex) {
 export function exerciseHistory(exId, history) {
   return history.filter(h => h.endedAt && h.exercises?.some(e => e.exId === exId && e.sets?.some(isWorking)))
     .sort((a, b) => b.endedAt - a.endedAt)
-    .map(h => ({ date: h.endedAt, sessionId: h.id, sets: h.exercises.filter(e => e.exId === exId).flatMap(e => e.sets.filter(isWorking)), item: h.exercises.find(e => e.exId === exId) }));
+    .map(h => ({ date: h.endedAt, sessionId: h.id, gymId: h.gymId || null, sets: h.exercises.filter(e => e.exId === exId).flatMap(e => e.sets.filter(isWorking)), item: h.exercises.find(e => e.exId === exId) }));
 }
 
 export function startingWeight(ex, profile) {
@@ -34,55 +36,91 @@ export function startingWeight(ex, profile) {
   return roundLoad(ex.ratio * (profile.weight || 75) * exp * g, ex.load);
 }
 
+const has = v => v !== '' && v != null && !isNaN(v);
+const avg = l => l.length ? sum(l, Number) / l.length : null;
+const effortOf = sets => { const l = sets.map(s => has(s.rpe) ? +s.rpe : has(s.rir) ? 10 - +s.rir : null).filter(x => x != null); return l.length ? { avg: avg(l), max: Math.max(...l) } : null; };
+const bestOf = sets => Math.max(0, ...sets.map(s => e1rm(s.weight, s.reps)));
+
+// Stacks and cables differ between gyms, so their numbers are only compared within one gym when that is known.
+function comparable(ex, hist, gymId) {
+  if (!gymId || !['machine', 'cable', 'abw'].includes(ex.load)) return { hist, other: false };
+  const same = hist.filter(h => !h.gymId || h.gymId === gymId);
+  return same.length ? { hist: same, other: false } : { hist, other: hist.length > 0 };
+}
+// Weeks in a row, up to now, with at least two workouts: used for the deload hint.
+export function steadyWeeks(history, now = Date.now()) {
+  let n = 0; for (; n < 26; n++) { const c = history.filter(h => h.endedAt && h.endedAt <= now - n * 7 * 864e5 && h.endedAt > now - (n + 1) * 7 * 864e5).length; if (c < 2) break; }
+  return n;
+}
+
 /**
- * Recommendation for the next session.
- * Never changes weight on its own: `weight` is what to prefill (last used weight),
- * `suggestedWeight` is an optional change the user must confirm.
+ * Recommendation for the next session, from what was really logged for this exercise.
+ * Never changes weight on its own: `weight` is what to prefill (last used weight), `suggestedWeight` is an optional
+ * change the user must confirm. `targets` holds the reps to aim for in each set at `weight`.
+ * action: new · increase · reps · maintain · decrease · volume · recovery · return · deload · plateau · gym
  */
-export function recommend(ex, repMin, repMax, history, profile) {
-  const hist = exerciseHistory(ex.id, history);
+export function recommend(ex, repMin, repMax, history, profile = {}, { now = Date.now(), recovery = null } = {}) {
+  const found = exerciseHistory(ex.id, history).filter(h => h.date <= now), { hist, other } = comparable(ex, found, profile.activeGymId);
   const timed = isTimed(ex);
   if (!hist.length) {
-    const w = startingWeight(ex, profile);
-    return { action: 'new', weight: w, suggestedWeight: null, targetReps: repMax ? Math.round((repMin + repMax) / 2) : repMin, prev: null,
+    const w = startingWeight(ex, profile), target = repMax ? Math.round((repMin + repMax) / 2) : repMin;
+    return { action: 'new', weight: w, suggestedWeight: null, targetReps: target, targets: [], prev: null,
       reason: w ? 'Starting estimate. Pick a weight you can lift for the target reps with 2–3 reps left in the tank.' : 'No previous data yet. Use controlled form and log how it felt.' };
   }
-  const last = hist[0].sets;
-  // Assisted lifts are inverted: less assistance is harder.
-  const assist = ex.load === 'abw';
-  const topW = (assist ? Math.min : Math.max)(...last.map(s => +s.weight || 0));
-  const lastTop = last.filter(s => (+s.weight || 0) === topW);
-  const reps = lastTop.map(s => +s.reps || 0);
-  const rpes = lastTop.map(s => s.rpe).filter(x => x != null && x !== '');
-  const rirs = lastTop.map(s => s.rir).filter(x => x != null && x !== '');
-  const avgRpe = rpes.length ? sum(rpes, Number) / rpes.length : null;
-  const minRir = rirs.length ? Math.min(...rirs.map(Number)) : null;
-  const allTop = reps.length && reps.every(r => r >= repMax);
-  const effortOk = (avgRpe == null || avgRpe <= 9) && (minRir == null || minRir >= 1);
+  const last = hist[0].sets, assist = ex.load === 'abw'; // assisted lifts are inverted: less assistance is harder
+  const top = sets => (assist ? Math.min : Math.max)(...sets.map(s => +s.weight || 0));
+  const topW = top(last), lastTop = last.filter(s => (+s.weight || 0) === topW), reps = lastTop.map(s => +s.reps || 0);
+  const effort = effortOf(lastTop), inc = increment(ex, profile), days = Math.floor((now - hist[0].date) / 864e5);
+  const allTop = reps.every(r => r >= repMax), effortOk = !effort || (effort.avg <= 9 && effort.max < 9.5);
   const prev = { date: hist[0].date, sets: last.map(s => ({ weight: s.weight, reps: s.reps, rpe: s.rpe, rir: s.rir })) };
-  const inc = increment(ex);
+  const w = topW || null, plan = (action, reason, x = {}) => {
+    const targets = x.targets || lastTop.map(s => ({ weight: w, reps: +s.reps || repMin }));
+    return { action, weight: w, suggestedWeight: null, prev, reason, targetReps: Math.max(...targets.map(t => t.reps)), ...x, targets };
+  };
+  const oneMore = lastTop.map(s => ({ weight: w, reps: clamp((+s.reps || 0) + 1, Math.min(repMin, (+s.reps || 0) + 1), Math.max(repMax, +s.reps || 0)) }));
 
-  if (timed) return { action: 'maintain', weight: topW || null, suggestedWeight: null, targetReps: Math.max(...reps) + (allTop ? 5 : 0), prev, reason: 'Try to add a few seconds or reps over last time.' };
+  if (timed) return plan(allTop ? 'maintain' : 'reps', 'Try to add a few seconds or reps over last time.', { targets: lastTop.map(s => ({ weight: w, reps: (+s.reps || 0) + (allTop && ex.load === 'time' ? 5 : 0) })) });
+  if (other) return plan('gym', 'Last time was at another gym. Machines and cables differ, so find the weight that feels the same there first.');
 
+  const hasLoad = topW > 0 && !assist;
+  // Back after a break.
+  if (days >= 21) {
+    const less = days >= 60 ? 0.8 : 0.9, sw = hasLoad ? roundLoad(topW * less, ex.load) : null;
+    return plan('return', `It has been ${days} days since you did this. Start about ${Math.round((1 - less) * 100)}% lighter and build back over a few sessions.`,
+      { suggestedWeight: sw && sw < topW ? sw : assist ? topW + inc : null, targets: lastTop.map(() => ({ weight: w, reps: repMin })) });
+  }
+  // The muscle is still loaded from recent training.
+  const tired = ex.primary.find(m => ['high', 'rest'].includes(recovery?.[m]?.status));
+  if (tired) return plan('recovery', `Your ${tired.replace('_', ' ')} still looks tired. Keep the weight, do one set less and stop well before failure.`, { targets: lastTop.slice(0, Math.max(1, lastTop.length - 1)).map(s => ({ weight: w, reps: Math.min(+s.reps || repMin, repMax) })) });
+
+  const prevSets = hist[1]?.sets || [], prevLow = prevSets.length > 0 && prevSets.every(s => +s.reps < repMin), lastLow = reps.every(r => r < repMin);
+  const grinding = !!effort && effort.avg >= 9.5;
   if (allTop && effortOk) {
-    if (['bw', 'band'].includes(ex.load)) return { action: 'increase', weight: null, suggestedWeight: null, targetReps: repMax + 2, prev, reason: `You hit ${repMax}+ reps on every set. Add reps, slow the tempo, or try a harder variation.` };
-    const consistent = hist[1] && hist[1].sets.length && hist[1].sets.every(s => +s.reps >= repMax);
-    return { action: 'increase', weight: topW, suggestedWeight: assist ? Math.max(0, topW - inc) : Math.round((topW + inc) * 100) / 100, targetReps: repMin, prev,
-      reason: `You reached the top of the ${repMin}–${repMax} range on all sets${consistent ? ' two sessions in a row' : ''} with reps to spare. Consider ${assist ? `${inc} kg less assistance` : `+${inc} kg`} (your confirmation needed).` };
+    if (['bw', 'band'].includes(ex.load) || !inc) return plan('increase', `You hit ${repMax}+ reps on every set. Add reps, slow the tempo, or try a harder variation.`, { weight: null, targets: lastTop.map(s => ({ weight: null, reps: Math.max(repMax + 2, +s.reps || 0) })) });
+    const twice = prevSets.length && prevSets.every(s => +s.reps >= repMax);
+    return plan('increase', `You reached the top of the ${repMin}–${repMax} range on all sets${twice ? ' two sessions in a row' : ''} with reps to spare. Consider ${assist ? `${inc} kg less assistance` : `+${inc} kg`} (your confirmation needed).`,
+      { suggestedWeight: assist ? Math.max(0, topW - inc) : Math.round((topW + inc) * 100) / 100, targets: lastTop.map(() => ({ weight: w, reps: repMax })) });
   }
-  const prevLow = hist[1] && hist[1].sets.length && hist[1].sets.every(s => +s.reps < repMin);
-  const lastLow = reps.every(r => r < repMin);
-  const grinding = avgRpe != null && avgRpe >= 9.5;
-  if (topW > 0 && ((lastLow && prevLow) || (lastLow && grinding && reps.every(r => r < repMin - 1)))) {
-    if (assist) return { action: 'decrease', weight: topW, suggestedWeight: topW + inc, targetReps: repMin, prev, reason: `Reps have dropped below ${repMin}. Consider ${inc} kg more assistance to rebuild.` };
+  if (allTop) return plan('maintain', 'You reached the target reps, but it was close to your limit. Repeat this weight until it leaves a rep or two in reserve.', { targets: lastTop.map(() => ({ weight: w, reps: repMax })) });
+  if (topW > 0 && lastLow && (prevLow || (grinding && reps.every(r => r < repMin - 1)))) {
+    if (assist) return plan('decrease', `Reps have dropped below ${repMin}. Consider ${inc} kg more assistance to rebuild.`, { suggestedWeight: topW + inc, targets: lastTop.map(() => ({ weight: w, reps: repMin })) });
     const dec = roundLoad(topW * 0.9, ex.load) || topW;
-    return { action: 'decrease', weight: topW, suggestedWeight: dec < topW ? dec : null, targetReps: repMin, prev,
-      reason: `Reps have dropped below ${repMin}${prevLow ? ' for two sessions' : ' with very high effort'}. Consider about 10% less weight to rebuild, or check sleep and recovery.` };
+    return plan('decrease', `Reps have dropped below ${repMin}${prevLow ? ' for two sessions' : ' with very high effort'}. Consider about 10% less weight to rebuild, or check sleep and recovery.`,
+      { suggestedWeight: dec < topW ? dec : null, targets: lastTop.map(() => ({ weight: w, reps: repMin })) });
   }
-  const best = Math.max(...reps);
-  return { action: 'maintain', weight: topW || null, suggestedWeight: null, targetReps: Math.min(repMax, best + 1), prev,
-    reason: `Keep ${topW ? topW + ' kg' : 'the same load'} and aim for one more rep than last time until you hit ${repMax} on every set.` };
+  if (reps.length >= 3 && reps.at(-1) < repMin && reps.at(-1) <= reps[0] * 0.65 && effort?.avg >= 9) return plan('volume', 'Your last sets fell off sharply at very high effort. One set less, done well, is more useful today.', { targets: lastTop.slice(0, -1).map(s => ({ weight: w, reps: Math.max(repMin, Math.min(+s.reps || 0, repMax)) })) });
+  // Trends need the same lift over several sessions.
+  const e = hist.slice(0, 4).map(h => bestOf(h.sets)), span = hist[3] ? (hist[0].date - hist[3].date) / 864e5 : 0;
+  if (hasLoad && e[2] > 0) {
+    const falling = e[0] < e[1] * 0.98 && e[1] < e[2] * 0.98, hard = [hist[0], hist[1]].every(h => (effortOf(h.sets)?.avg || 0) >= 9);
+    if ((falling || hard) && steadyWeeks(history, now) >= 5) return plan('deload', 'You have trained steadily for weeks and this lift is wearing you down. Consider an easier week: about half the sets at the same weight.', { targets: lastTop.slice(0, Math.max(1, Math.ceil(lastTop.length / 2))).map(s => ({ weight: w, reps: Math.min(+s.reps || repMin, repMax) })) });
+    if (e.length === 4 && span >= 14 && Math.max(e[0], e[1], e[2]) <= e[3] * 1.01) return plan('plateau', 'This lift has not moved in your last four sessions. Try one more set, a different rep range, or another variation for a few weeks.', { targets: oneMore });
+  }
+  const text = `Keep ${topW ? topW + ' kg' : 'the same load'} and aim for one more rep than last time until you hit ${repMax} on every set.`;
+  return plan('reps', text, { targets: oneMore });
 }
+// Reps to aim for in set k of n: sets beyond last time's count copy its last set.
+export const targetFor = (rec, k, fallback) => rec?.targets?.length ? rec.targets[Math.min(k, rec.targets.length - 1)].reps : rec?.targetReps || fallback;
 
 // Personal records across all history for one exercise.
 export function exerciseRecords(exId, history, custom = [], bw = 75) {
@@ -107,10 +145,10 @@ export function exerciseRecords(exId, history, custom = [], bw = 75) {
 export function detectPRs(session, history, custom = [], bw = 75) {
   const before = history.filter(h => h.id !== session.id && h.endedAt && h.endedAt < (session.endedAt || Date.now()));
   const prs = [];
-  for (const it of session.exercises || []) {
-    const ex = getExercise(it.exId, custom); if (!ex || isTimed(ex)) continue;
-    const work = (it.sets || []).filter(isWorking); if (!work.length) continue;
-    const old = exerciseRecords(it.exId, before, custom, bw);
+  for (const id of new Set((session.exercises || []).map(i => i.exId))) {
+    const ex = getExercise(id, custom); if (!ex || isTimed(ex)) continue;
+    const work = session.exercises.filter(i => i.exId === id).flatMap(i => (i.sets || []).filter(isWorking)); if (!work.length) continue;
+    const old = exerciseRecords(id, before, custom, bw);
     const hadHistory = old && (old.maxWeight || old.maxReps);
     if (!hadHistory) continue; // first time doing it is a baseline, not a PR
     const w = Math.max(...work.map(s => +s.weight || 0));

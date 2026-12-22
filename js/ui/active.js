@@ -3,7 +3,8 @@ import * as wf from '../workflow.js';
 import { T, ML } from '../i18n.js';
 import { esc, S, on, W, wNum, ex, modal, closeModal, toast, $, beep, haptic, unlockAudio, units } from './common.js';
 import { fmtDur, fromDisplay, toDisplay } from '../engine/util.js';
-import { estimateSession } from '../engine/calories.js';
+import { isOpen } from '../engine/work.js';
+import { progressCard, reasonText } from './exercise.js';
 import { exerciseDiagram } from './bodymap.js';
 import { thumb, movement, tileArt } from './demo.js';
 import { canLoad } from './plates.js';
@@ -19,33 +20,33 @@ export function renderActive() {
   const a = S().active;
   if (!a) return `<section class="card empty-state"><h2>${T('No plan yet')}</h2><a class="btn" href="#workout">${T('Generate workout')}</a></section>`;
   requestWake();
-  const all = a.exercises.filter(i => !i.skipped);
-  const totalSets = all.reduce((n, i) => n + i.sets.length, 0), doneSets = all.reduce((n, i) => n + i.sets.filter(s => s.done).length, 0);
+  const doneSets = wf.doneCount(a), totalSets = doneSets + a.exercises.reduce((n, i) => n + (i.skipped ? 0 : i.sets.filter(s => !s.done).length), 0);
   if (a.cur == null || a.cur >= a.exercises.length) a.cur = 0;
   const it = a.exercises[a.cur];
   const e = it && ex(it.exId);
   const partner = it?.supersetId ? a.exercises.find(o => o !== it && o.supersetId === it.supersetId) : null;
-  const nextIdx = a.exercises.findIndex((o, i) => i !== a.cur && !o.skipped && o.sets.some(s => !s.done));
-  const firstPending = it ? it.sets.findIndex(s => !s.done) : -1;
+  const nextIdx = a.exercises.findIndex((o, i) => i !== a.cur && isOpen(o));
+  const firstPending = it && !it.skipped ? it.sets.findIndex(s => !s.done) : -1;
   const prev = it?.rec?.prev, pending = firstPending >= 0 ? it.sets[firstPending] : null;
   const range = it && (it.repMin === it.repMax ? it.repMin : it.repMin + '–' + it.repMax);
   return `<div class="active${a.pausedAt ? ' paused' : ''}">
   <header class="atop">
     <button class="icon round" data-a="minimize" aria-label="${T('Back to home')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
-    <div class="atitle"><b>${T('Exercise {0} of {1}', a.cur + 1, a.exercises.length)}</b><span><span id="elapsed">${fmtDur(wf.elapsedMs(a) / 1000)}</span> · ${T('Remaining')} ~<span id="remain">${Math.round(wf.remainingSec(a) / 60)}</span>' · <span id="kcal">${Math.round(liveKcal(a))}</span> ${T('kcal')}*</span></div>
+    <div class="atitle"><b>${T('Exercise {0} of {1}', a.cur + 1, a.exercises.length)}</b><span><span id="elapsed">${fmtDur(wf.elapsedMs(a) / 1000)}</span> · <button class="link" data-a="timeLeft">${T('Remaining')} ~<span id="remain">${Math.round(wf.remainingSec(a) / 60)}</span>'</button> · <span id="kcal">${Math.round(liveKcal(a))}</span> ${T('kcal')}*</span></div>
     <button class="icon round" data-a="pause" aria-label="${a.pausedAt ? T('Resume') : T('Pause')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${a.pausedAt ? 'M8 5.5v13l10.5-6.5z' : 'M9 6v12M15 6v12'}"/></svg></button>
   </header>
   <div class="prog"><i style="width:${totalSets ? doneSets / totalSets * 100 : 0}%"></i></div>
   ${a.pausedAt ? `<p class="paused-banner">${T('Paused')} · <button class="link" data-a="pause">${T('Resume')}</button></p>` : ''}
+  ${warmupCard(a, doneSets)}
   ${it && e ? `<div class="cur">
     <section class="tile indigo cur-ex">${tileArt(e.id)}
       <h2>${esc(e.name)}</h2>
       <p class="small">${T('Target')} ${range} · RPE ${it.rpe?.join('–') || '7–8'}${it.supersetId ? ` · ${T('Superset')}${partner ? ' + ' + esc(ex(partner.exId)?.name || '') : ''}` : ''}</p>
       <button class="btn white" data-a="demo" data-id="${e.id}">${T('How to do it')}</button></section>
-    ${it.rec?.suggestedWeight ? `<div class="tile lilac suggest"><span>${esc(T(it.rec.reason || ''))}</span><button class="btn small" data-a="acceptW" data-uid="${it.uid}" data-mode="active">${T('Accept')} ${W(it.rec.suggestedWeight)}</button></div>` : ''}
+    ${it.rec?.suggestedWeight ? `<div class="tile lilac suggest"><span>${esc(reasonText(it.rec.reason || ''))}</span><button class="btn small" data-a="acceptW" data-uid="${it.uid}" data-mode="active">${T('Accept')} ${W(it.rec.suggestedWeight)}</button></div>` : ''}
     ${pending ? setNow(it, e, pending, firstPending) : ''}
     <div class="bento">
-      <section class="tile lilac setno"><b>${pending ? T('Set {0} of {1}', firstPending + 1, it.sets.length) : T('All sets done')}</b>
+      <section class="tile lilac setno"><b>${pending ? T('Set {0} of {1}', firstPending + 1, it.sets.length) : T(it.skipped ? 'Rest of this exercise skipped' : 'All sets done')}</b>
         <span class="pills" aria-hidden="true">${it.sets.map((s, k) => `<i class="${s.done ? 'on' : k === firstPending ? 'now' : ''}"></i>`).join('')}</span>
         <span class="small">${T('Last time')} ${prev ? prev.sets.map(s => `${s.weight ? wNum(s.weight) + '×' : ''}${s.reps}`).join(', ') + (prev.sets.some(s => s.weight) ? ' ' + units() : '') : '–'}</span></section>
       <section class="tile black" id="resttile" role="timer" data-rest="${it.rest}"></section>
@@ -55,15 +56,15 @@ export function renderActive() {
     ${pending ? setMore(it, e, pending, firstPending) : ''}
     <section class="card">
     <p class="mute small">${e.primary.map(ML).join(', ')}${e.secondary.length ? ' · ' + e.secondary.map(ML).join(', ') : ''}</p>
-    ${it.rec?.reason && !it.rec.suggestedWeight ? `<p class="note small">${esc(T(it.rec.reason))}</p>` : ''}
+    <details class="prog-d"><summary>${T('Last time and today')}</summary>${progressCard(it.exId, it)}</details>
     <label class="setup"><span>📌 ${T('Machine setup')}</span><input value="${esc(S().exNotes[it.exId] || '')}" placeholder="${T('e.g. seat 4, handles 2')}" maxlength="120" data-c="exSetup" data-id="${it.exId}"></label>
     <div class="setlist">${it.sets.map((s, k) => k === firstPending ? '' : setRow(it, e, s, k)).join('')}
     ${it.dropSet ? `<p class="mute small">${T('Drop set')}: ${T('after the last set, drop ~20–25% and go close to failure.')}</p>` : ''}</div>
-    <div class="row wrap"><button class="btn small ghost" data-a="addSet" data-uid="${it.uid}" data-mode="active">+ ${T('Add set')}</button><button class="btn small ghost" data-a="undoSet">↶ ${T('Undo last set')}</button><button class="btn small ghost" data-a="replace" data-uid="${it.uid}" data-mode="active">⇄ ${T('Replace')}</button><button class="btn small ghost" data-a="skipCur">${T('Skip')}</button>${canLoad(e) ? `<button class="btn small ghost" data-a="plates" data-uid="${it.uid}" data-mode="active">${T('Plates & warm-up')}</button>` : ''}</div>
+    <div class="row wrap"><button class="btn small ghost" data-a="addSet" data-uid="${it.uid}" data-mode="active">+ ${T('Add set')}</button><button class="btn small ghost" data-a="undoSet">↶ ${T('Undo last set')}</button><button class="btn small ghost" data-a="replace" data-uid="${it.uid}" data-mode="active">⇄ ${T('Replace')}</button><button class="btn small ghost" data-a="skipCur">${T(it.skipped ? 'Unskip' : it.sets.some(s => s.done) ? 'Skip the rest' : 'Skip')}</button>${canLoad(e) ? `<button class="btn small ghost" data-a="plates" data-uid="${it.uid}" data-mode="active">${T('Plates & warm-up')}</button>` : ''}</div>
     <textarea class="notes" placeholder="${T('Notes for today')}" data-c="exNote" data-uid="${it.uid}">${esc(it.notes || '')}</textarea>
     <div class="row"><button class="btn ghost" data-a="navEx" data-d="-1" ${a.cur === 0 ? 'disabled' : ''}>‹ ${T('Prev')}</button><button class="btn ghost" data-a="navEx" data-d="1" ${a.cur >= a.exercises.length - 1 ? 'disabled' : ''}>${T('Next')} ›</button></div>
   </section></div>` : ''}
-  <section class="card"><div class="hd"><h3>${T('Up next')}</h3><button class="btn small ghost" data-a="togglePlanEdit">${showPlan ? T('Done') : T('Edit')}</button></div>
+  <section class="card"><div class="hd"><h3>${T('Up next')}</h3><span class="row"><button class="btn small ghost" data-a="timeLeft">${T('Change time')}</button><button class="btn small ghost" data-a="togglePlanEdit">${showPlan ? T('Done') : T('Edit')}</button></span></div>
     ${showPlan ? planList(a, 'active') + `<button class="btn ghost full" data-a="addEx" data-mode="active">+ ${T('Add exercise')}</button>` :
     `<ul class="upnext">${a.exercises.map((o, i) => { const oe = ex(o.exId); const d = o.sets.filter(s => s.done).length; return `<li class="${i === a.cur ? 'on' : ''}${o.skipped ? ' skipped' : ''}${d === o.sets.length ? ' done' : ''}"><button data-a="jump" data-i="${i}">${thumb(o.exId)}<span>${esc(oe?.name || o.name)}</span><small>${d}/${o.sets.length}</small></button></li>`; }).join('')}</ul>`}
   </section>
@@ -71,6 +72,33 @@ export function renderActive() {
   <p class="mute small center">* ${T('Calories are estimates.')}</p>
   </div>`;
 }
+
+// The plan has a warm-up, but only the person knows whether it was done. Asked once, at the start.
+function warmupCard(a, done) {
+  const v = a.actual?.warmup, plan = a.warmup?.minutes || 5;
+  if (v != null || done > 0) return '';
+  return `<section class="warmq"><b>${T('Warm-up')}</b><span class="row tight"><button class="btn small" data-a="warmDone" data-v="${plan}">${T('Done, {0} min', plan)}</button><button class="btn small ghost" data-a="warmOther" aria-label="${T('Other time')}">…</button><button class="btn small ghost" data-a="warmDone" data-v="0">${T('Skipped')}</button></span></section>`;
+}
+on('warmDone', el => { wf.setActual('warmup', +el.dataset.v); go(); });
+on('warmOther', () => modal(`<h2>${T('Warm-up')}</h2><form class="form" data-s="warmSave"><label>${T('Minutes')}<input name="m" type="number" inputmode="decimal" min="0" max="120" step="0.5" required value="${S().active?.warmup?.minutes || 5}"></label><button class="btn full">${T('Save')}</button></form>`));
+on('warmSave', f => { wf.setActual('warmup', +new FormData(f).get('m')); closeModal(); go(); });
+
+// ---- time left ----
+on('timeLeft', () => {
+  const a = S().active; if (!a) return;
+  modal(`<h2>${T('How much time do you have?')}</h2><p class="mute">${T('What is left now takes about {0} min. Only sets you have not done can change.', Math.round(wf.remainingSec(a) / 60))}</p>
+    <div class="stack-list choices">${[10, 15, 20, 30].map(m => `<button class="btn full ghost" data-a="timeGo" data-v="${m}">${T('I have {0} minutes left', m)}</button>`).join('')}<button class="btn full" data-a="timeGo" data-v="more">${T('I have more time')} (+15 ${T('min')})</button></div>
+    <form data-s="timeCustom"><label for="timeM">${T('Custom remaining time')}</label><div class="row tight"><input id="timeM" name="m" type="number" inputmode="numeric" min="1" max="240" required placeholder="${T('Minutes')}"><button class="btn">OK</button></div></form>`);
+});
+export function fitTo(min) {
+  const r = wf.timeLeft(min); if (!r) return null;
+  const cut = r.removed || r.skipped.length, bits = [cut && T('{0} sets fewer', r.removed), r.skipped.length && T('{0} exercises set aside', r.skipped.length), r.restored && T('{0} back in', r.restored), (r.added || r.extra.length) && T('{0} added', r.added + r.extra.length)].filter(Boolean);
+  return { ...r, text: `${T('About {0} min left.', Math.round(r.after))} ${bits.join(', ')}${r.short ? ' ' + T('More would mostly add fatigue. Finish early or add easy cardio.') : ''}`.trim() };
+}
+const applyTime = m => { const r = fitTo(m); closeModal(); if (r) toast(r.text, { a: 'timeUndo', label: T('Undo') }); go(); };
+on('timeGo', el => applyTime(el.dataset.v === 'more' ? Math.round(wf.remainingSec(S().active) / 60) + 15 : +el.dataset.v));
+on('timeCustom', f => { const m = +new FormData(f).get('m'); if (m > 0) applyTime(Math.min(240, m)); });
+on('timeUndo', () => { toast(T(wf.undoTimeLeft() ? 'Your earlier plan is back' : 'You logged a set since, so the plan stays as it is')); go(); });
 
 const typeLabel = (it, s, k) => ({ warmup: 'W', working: k + 1 - it.sets.filter((x, j) => j < k && x.type === 'warmup').length, drop: 'D', superset: 'S', failure: 'F', backoff: 'B' }[s.type] ?? k + 1);
 const hasLoad = e => !['bw', 'band', 'time', 'cardio'].includes(e.load);
@@ -149,8 +177,7 @@ export function tickRest() {
 }
 
 function liveKcal(a) {
-  const s = S();
-  return estimateSession(a, { weightKg: s.profile.weight, custom: s.customExercises, intensity: s.profile.intensity, now: wf.likelyEnd(a) || Date.now() }).total;
+  return wf.calories(a, { weightKg: S().profile.weight, now: wf.likelyEnd(a) || Date.now() }).total;
 }
 
 // Called every second by the app while this view is open.
@@ -170,16 +197,20 @@ function keepTyped(uid, k, f, v) {
 on('typed', el => { fit(el); keepTyped(el.dataset.uid, +el.dataset.k, el.dataset.f, el.value); });
 const fit = el => { if (el.closest('.now')) el.classList.toggle('long', el.value.length > 3); };
 on('exSetup', el => { const v = el.value.trim(); store.update(st => { if (v) st.exNotes[el.dataset.id] = v; else delete st.exNotes[el.dataset.id]; }, { silent: true }); });
+let lastTick = 0;
+const num = (v, lo, hi) => v === '' || isNaN(+v) ? '' : Math.max(lo, Math.min(hi, +v));
 const val = id => $('#' + id)?.value ?? '';
 on('doneSet', el => {
   unlockAudio();
+  if (Date.now() - lastTick < 400) return; // a double tap must not tick the next set
+  lastTick = Date.now();
   const u = el.dataset.uid, k = +el.dataset.k, key = `${u}-${k}`;
   const wv = val('w-' + key);
-  const vals = { reps: val('r-' + key) === '' ? '' : +val('r-' + key) };
-  if ($('#w-' + key)) vals.weight = wv === '' ? '' : Math.round(fromDisplay(+wv, units()) * 100) / 100;
+  const vals = { reps: num(val('r-' + key), 0, 9999) };
+  if ($('#w-' + key)) vals.weight = wv === '' ? '' : Math.round(fromDisplay(num(wv, 0, 2000), units()) * 100) / 100;
   if ($('#rpe-' + key)) { vals.rpe = val('rpe-' + key) === '' ? '' : +val('rpe-' + key); vals.rir = val('rir-' + key) === '' ? '' : +val('rir-' + key); }
   // carry the weight forward to later sets of the same type that still hold the old weight
-  wf.mutateActive(a => { const it = a.exercises.find(i => i.uid === u); const old = it.sets[k].weight; if (vals.weight !== undefined && vals.weight !== old) it.sets.forEach((s, j) => { if (j > k && !s.done && s.type === it.sets[k].type && s.weight === old) s.weight = vals.weight; }); });
+  wf.mutateActive(a => { const it = a.exercises.find(i => i.uid === u); if (!it?.sets[k] || it.sets[k].done) return; const old = it.sets[k].weight; if (vals.weight !== undefined && vals.weight !== old) it.sets.forEach((s, j) => { if (j > k && !s.done && s.type === it.sets[k].type && s.weight === old) s.weight = vals.weight; }); });
   wf.completeSet(u, k, vals);
   haptic(30);
   go();
@@ -200,7 +231,7 @@ on('pause', () => { wf.togglePause(); go(); });
 on('minimize', () => go('home'));
 on('navEx', el => { wf.mutateActive(a => { a.cur = Math.max(0, Math.min(a.exercises.length - 1, a.cur + +el.dataset.d)); }); go(); });
 on('jump', el => { wf.mutateActive(a => { a.cur = +el.dataset.i; }); go(); });
-on('skipCur', () => { wf.mutateActive(a => { const it = a.exercises[a.cur]; it.skipped = true; const n = a.exercises.findIndex(o => !o.skipped && o.sets.some(s => !s.done)); if (n >= 0) a.cur = n; wf.recalc(a); }); go(); });
+on('skipCur', () => { wf.mutateActive(a => { const it = a.exercises[a.cur]; it.skipped = !it.skipped; delete it.cutAll; if (it.skipped) { const n = a.exercises.findIndex(isOpen); if (n >= 0) a.cur = n; } wf.recalc(a); }); go(); });
 on('exNote', el => wf.mutateActive(a => { const it = a.exercises.find(i => i.uid === el.dataset.uid); if (it) it.notes = el.value; }));
 on('togglePlanEdit', () => { showPlan = !showPlan; go(); });
 on('restSkip', () => { wf.mutateActive(a => { a.rest = null; }); renderRest(); });
@@ -212,7 +243,7 @@ on('demo', el => {
 on('editSet', el => {
   const a = S().active; const it = a.exercises.find(i => i.uid === el.dataset.uid); const s = it.sets[+el.dataset.k];
   modal(`<h2>${T('Edit set')}</h2><form data-s="saveSetEdit" class="form" data-uid="${it.uid}" data-k="${el.dataset.k}">
-    <label>${T('Weight')} (${units()})<input name="weight" type="number" step="0.5" inputmode="decimal" value="${wNum(s.weight)}"></label>
+    <label>${T('Weight')} (${units()})<input name="weight" type="number" step="any" min="0" inputmode="decimal" value="${wNum(s.weight)}"></label>
     <label>Reps<input name="reps" type="number" inputmode="numeric" value="${esc(s.reps)}"></label>
     <label>RPE<input name="rpe" type="number" step="0.5" min="1" max="10" value="${esc(s.rpe)}"></label>
     <label>RIR<input name="rir" type="number" min="0" max="10" value="${esc(s.rir)}"></label>
@@ -221,9 +252,23 @@ on('editSet', el => {
 on('saveSetEdit', f => {
   const fd = new FormData(f);
   wf.mutateActive(a => { const it = a.exercises.find(i => i.uid === f.dataset.uid); const s = it.sets[+f.dataset.k];
-    s.weight = fd.get('weight') === '' ? '' : Math.round(fromDisplay(+fd.get('weight'), units()) * 100) / 100; s.reps = +fd.get('reps') || 0; s.rpe = fd.get('rpe') === '' ? '' : +fd.get('rpe'); s.rir = fd.get('rir') === '' ? '' : +fd.get('rir'); });
+    s.weight = fd.get('weight') === '' ? '' : Math.round(fromDisplay(+fd.get('weight'), units()) * 100) / 100; s.reps = +fd.get('reps') || 0; s.rpe = fd.get('rpe') === '' ? '' : +fd.get('rpe'); s.rir = fd.get('rir') === '' ? '' : +fd.get('rir'); delete s.duration; });
   closeModal(); go();
 });
+// Shared with editing a past workout.
+export function actualFields(h) {
+  const v = k => h.actual?.[k] ?? '', p = k => k === 'warmup' ? h.warmup?.minutes : h.cooldownOn ? h.cooldown?.minutes : 0;
+  return `<div class="grid2 form">${[['warmup', 'Warm-up done (min)'], ['cooldown', 'Cooldown done (min)']].map(([k, l]) => `<label>${T(l)}<input name="${k}" type="number" inputmode="decimal" min="0" max="120" step="0.5" value="${v(k)}" placeholder="${T('planned {0}', p(k) || 0)}"></label>`).join('')}</div><p class="mute small">${T('0 means skipped. Leave blank if you are not sure; the app then does not count it.')}</p>`;
+}
+export function wearFields(w = {}) {
+  return `<div class="form"><label>${T('Average heart rate')} (bpm)<input name="hr" type="number" inputmode="numeric" min="30" max="230" value="${w?.avgHR || ''}"></label><label>${T('Wearable calories')} (kcal)<input name="kcal" type="number" inputmode="numeric" min="0" max="5000" value="${w?.kcal || ''}"></label>
+    <label>${T('Your device shows this as')}<select name="kind"><option value="active" ${w?.kind === 'active' ? 'selected' : ''}>${T('Active calories')}</option><option value="total" ${w?.kind !== 'active' ? 'selected' : ''}>${T('Total calories')}</option></select></label><p class="mute small">${T('If you enter wearable calories, they replace the app estimate (no double counting).')}</p></div>`;
+}
+export function readExtras(fd) {
+  const n = (k, hi) => { const v = fd.get(k); return v == null || v === '' || isNaN(+v) ? null : Math.max(0, Math.min(hi, +v)); };
+  const hr = n('hr', 230), kcal = n('kcal', 5000);
+  return { actual: { warmup: n('warmup', 120), cooldown: n('cooldown', 120) }, wearable: hr || kcal ? { avgHR: hr || null, kcal: kcal || null, kind: fd.get('kind') === 'active' ? 'active' : 'total' } : null };
+}
 on('finishAsk', () => {
   const a = S().active;
   if (!wf.doneCount(a)) {
@@ -231,16 +276,16 @@ on('finishAsk', () => {
     return;
   }
   const end = wf.likelyEnd(a), hm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const pending = a.exercises.filter(i => !i.skipped).reduce((n, i) => n + i.sets.filter(s => !s.done).length, 0);
+  const pending = a.exercises.reduce((n, i) => n + (i.skipped ? 0 : i.sets.filter(s => !s.done).length), 0);
   modal(`<h2>${T('Finish workout')}?</h2>${pending ? `<p class="mute">${T("{0} sets not completed. They won't count.", pending)}</p>` : ''}
     ${end ? `<p class="note">${T('Your last set was at {0}. The workout will end there, so the time and calories stay right.', hm(a.lastDoneAt))}</p><label class="switch"><input type="checkbox" id="endNow"> ${T('No, I trained until now')}</label>` : ''}
-    <details><summary>${T('Wearable data (optional)')}</summary><form class="form" id="wearForm" onsubmit="return false"><label>${T('Average heart rate')} (bpm)<input name="hr" type="number" inputmode="numeric"></label><label>${T('Wearable calories')} (kcal)<input name="kcal" type="number" inputmode="numeric"></label><p class="mute small">${T('If you enter wearable calories, they replace the app estimate (no double counting).')}</p></form></details>
+    <form class="form" id="wearForm" onsubmit="return false">${actualFields(a)}<details><summary>${T('Wearable data (optional)')}</summary>${wearFields(a.wearable)}</details></form>
     <div class="row"><button class="btn" data-a="finishGo">${T('Finish')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>
     <button class="btn danger small" data-a="discardAsk">${T('Discard')}</button>`);
 });
 on('finishGo', () => {
-  const f = $('#wearForm'); const hr = f ? +new FormData(f).get('hr') : 0; const kc = f ? +new FormData(f).get('kcal') : 0;
-  wf.finish(hr || kc ? { wearable: { avgHR: hr || null, kcal: kc || null } } : {}, $('#endNow')?.checked ? null : wf.likelyEnd(S().active));
+  const f = $('#wearForm'); if (!S().active) return;
+  wf.finish(f ? readExtras(new FormData(f)) : {}, $('#endNow')?.checked ? null : wf.likelyEnd(S().active));
   renderRest(); navigator.storage?.persist?.().catch(() => {});
   releaseWake(); closeModal(); showPlan = false; go('summary');
 });

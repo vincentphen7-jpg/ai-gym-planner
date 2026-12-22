@@ -2,6 +2,7 @@
 import { getExercise } from '../data/exercises.js';
 import { addDays, localDate, sum } from './util.js';
 import { isWorking, sessionStats } from './volume.js';
+import { activeMs } from './work.js';
 import { e1rm, exerciseHistory } from './progression.js';
 import { limitedIds } from './generator.js';
 
@@ -21,7 +22,7 @@ export function weekReview({ history, custom = [], profile, weekStart, today = l
   const real = history.filter(h => h.endedAt && h.exercises.some(i => i.sets.some(s => s.done)));
   const cur = real.filter(h => day(h) >= weekStart && day(h) <= end), prev = real.filter(h => day(h) >= prevStart && day(h) < weekStart);
   const vol = l => sum(l, h => sessionStats(h, custom, profile.weight).totalVolume);
-  const mins = l => sum(l, h => (h.endedAt - h.startedAt - (h.pausedMs || 0)) / 60000);
+  const mins = l => sum(l, h => activeMs(h) / 60000);
   const sets = Object.fromEntries(Object.keys(REVIEW_GROUPS).map(g => [g, 0]));
   const ids = new Set();
   for (const h of cur) for (const it of h.exercises) {
@@ -51,7 +52,7 @@ export function weekReview({ history, custom = [], profile, weekStart, today = l
     if (declined.length) focus.push({ k: 'declined', name: declined[0].name });
     if (!focus.length) focus.push({ k: 'good' });
   }
-  return { weekStart, end, over, count: cur.length, target: sessionsTarget, minutes: mins(cur), volume: vol(cur), prevVolume: prev.length ? vol(prev) : null, prevCount: prev.length, groups, improved, declined, focus };
+  return { weekStart, end, over, count: cur.length, target: sessionsTarget, minutes: mins(cur), volume: vol(cur), sets: sum(cur, h => sessionStats(h, custom, profile.weight).totalSets), prevSets: sum(prev, h => sessionStats(h, custom, profile.weight).totalSets), prevMinutes: mins(prev), prevVolume: prev.length ? vol(prev) : null, prevCount: prev.length, groups, improved, declined, focus };
 }
 
 // The lift with the biggest relative gain over its last few sessions, for the headline tiles.

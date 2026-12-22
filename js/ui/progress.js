@@ -3,7 +3,8 @@ import { T, ML } from '../i18n.js';
 import { esc, S, on, W, wNum, ex, dateLabel, toast, units } from './common.js';
 import { barChart, lineChart, hBars } from './charts.js';
 import { sessionStats } from '../engine/volume.js';
-import { estimateSession } from '../engine/calories.js';
+import * as wf from '../workflow.js';
+import { strengthIndex } from '../engine/calories.js';
 import { e1rm, exerciseHistory, allRecentPRs } from '../engine/progression.js';
 import { localDate, parseLocalDate, startOfWeek, toDisplay, fmtDur, fromDisplay, addDays } from '../engine/util.js';
 import { CATEGORIES } from '../engine/generator.js';
@@ -14,12 +15,13 @@ import { go } from '../app.js';
 
 const f = { range: '30', group: 'day', from: '', to: '', exId: '', cal: null };
 
+let strength = null; // best lifts so far, worked out once per screen
 function cache(h) {
   const s = S();
   // Always derived from raw sets so edited records recalculate everything.
   const st = sessionStats(h, s.customExercises, s.profile.weight);
-  const c = estimateSession(h, { weightKg: s.profile.weight, custom: s.customExercises, intensity: s.profile.intensity, avgHR: h.wearable?.avgHR, wearableKcal: h.wearable?.kcal, age: s.profile.age, gender: s.profile.gender });
-  return { h, st, c, min: (h.endedAt - h.startedAt - (h.pausedMs || 0)) / 60000 };
+  const c = wf.calories(h, { strength: strength ||= strengthIndex(s.history), history: s.history });
+  return { h, st, c, min: wf.elapsedMs(h) / 60000 };
 }
 function rangeBounds() {
   const now = new Date(); const end = f.range === 'custom' && f.to ? parseLocalDate(f.to).getTime() + 86399999 : now.getTime();
@@ -48,7 +50,7 @@ function buckets(start, end) {
 
 export function renderProgress() {
   const s = S();
-  const [start, end] = rangeBounds();
+  const [start, end] = rangeBounds(); strength = null;
   const all = s.history.filter(h => h.endedAt && h.exercises.some(i => i.sets.some(x => x.done))).sort((a, b) => a.endedAt - b.endedAt);
   const rows = all.filter(h => h.endedAt >= start && h.endedAt <= end).map(cache);
   const keys = rows.length ? buckets(f.range === 'all' && rows.length ? rows[0].h.endedAt : start, end) : [];
@@ -99,7 +101,7 @@ export function renderProgress() {
   <section class="card"><h3>${T('Most performed')}</h3>${hBars(Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n, c]) => ({ label: n, value: c })), { unit: '×' })}</section>
   <section class="card"><h3>${T('Personal records')}</h3>${prs.length ? `<ul class="list">${prs.map(p => `<li><b>${esc(p.name)}</b><span>${p.type === 'reps' ? p.value + ' ' + T('reps') : p.type === 'e1rm' ? 'e1RM ' + W(p.value) : W(p.value)} · ${esc(dateLabel(p.date, { day: 'numeric', month: 'short' }))}</span></li>`).join('')}</ul>` : `<p class="mute">${T('PRs appear once you repeat exercises.')}</p>`}</section>
   <section class="card"><h3>${T('Body weight')}</h3>${lineChart(bw.map(b => ({ label: bucketLabel(b.date), value: toDisplay(b.kg, u) })), { unit: u })}
-    <form class="row" data-s="logBw"><input type="number" step="0.1" inputmode="decimal" name="w" placeholder="${u}" aria-label="${T('Body weight')}" required><button class="btn">${T('Save')}</button></form></section>
+    <form class="row" data-s="logBw"><input type="number" step="any" inputmode="decimal" name="w" placeholder="${u}" aria-label="${T('Body weight')}" required><button class="btn">${T('Save')}</button></form></section>
   ${bodyCard(start, end)}
   ${calendar()}
   <section class="card"><h3>${T('History')}</h3><ul class="hist">${[...all].reverse().slice(0, 60).map(h => { const c = cache(h); return `<li><button class="rowlink" data-a="openSummary" data-id="${h.id}"><div><b>${esc(T(h.name))}</b><p class="mute small">${esc(dateLabel(h.endedAt))} · ${Math.round(c.min)} min · ${W(c.st.totalVolume)} · ~${Math.round(c.c.total)} kcal</p></div><span>›</span></button></li>`; }).join('') || `<li class="mute">${T('No workouts yet')}</li>`}</ul></section>`;
@@ -139,7 +141,7 @@ function bodyCard(start, end) {
   }
   return `<section class="card"><h3>${T('Body measurements')}</h3>${note}
     ${all.length ? `<p class="lbl">${T('Waist')} · cm</p>${lineChart(w, { unit: 'cm', empty: T('No data in this period') })}<p class="lbl">${T('Upper arm')} · cm</p>${lineChart(a, { unit: 'cm', empty: T('No data in this period') })}` : `<p class="mute">${T('Measure every 2 weeks, in the morning. Waist at belly-button height, arm relaxed at its thickest point.')}</p>`}
-    <form class="form grid2" data-s="logBody"><label>${T('Waist')} (cm)<input type="number" step="0.1" min="30" max="250" inputmode="decimal" name="waist" placeholder="${last('waist') || ''}"></label><label>${T('Upper arm')} (cm)<input type="number" step="0.1" min="10" max="80" inputmode="decimal" name="arm" placeholder="${last('arm') || ''}"></label><button class="btn">${T('Save')}</button></form>
+    <form class="form grid2" data-s="logBody"><label>${T('Waist')} (cm)<input type="number" step="any" min="30" max="250" inputmode="decimal" name="waist" placeholder="${last('waist') || ''}"></label><label>${T('Upper arm')} (cm)<input type="number" step="0.1" min="10" max="80" inputmode="decimal" name="arm" placeholder="${last('arm') || ''}"></label><button class="btn">${T('Save')}</button></form>
     ${all.length ? `<details><summary>${T('All measurements')}</summary><ul class="list">${[...all].reverse().map(m => `<li><b>${esc(dateLabel(parseLocalDate(m.date), { day: 'numeric', month: 'short', year: 'numeric' }))}</b><span>${[m.waist && `${T('Waist')} ${m.waist}`, m.arm && `${T('Upper arm')} ${m.arm}`].filter(Boolean).join(' · ')} <button class="mini" data-a="bodyDel" data-d="${esc(m.date)}" aria-label="${T('Delete')}">×</button></span></li>`).join('')}</ul></details>` : ''}</section>`;
 }
 on('logBody', form => {

@@ -35,7 +35,7 @@ const w = p.locator('.now input').nth(0), r = p.locator('.now input').nth(1), w0
 await p.locator('.now [data-a=stepW]').nth(1).click(); await p.locator('.now [data-a=stepR]').nth(0).click();
 ok('Plus adds 2.5 kg, minus takes one rep', +await w.inputValue() === w0 + 2.5 && +await r.inputValue() === tgt - 1);
 ok('Everything for a set fits one screen', await p.locator('.done-set').evaluate(e => e.getBoundingClientRect().bottom <= innerHeight));
-await p.setViewportSize({ width: 375, height: 667 }); ok('Also on a small phone', await p.locator('.done-set').evaluate(e => e.getBoundingClientRect().bottom <= innerHeight), await p.locator('.done-set').evaluate(e => e.getBoundingClientRect().bottom)); await p.setViewportSize({ width: 390, height: 844 });
+await p.click('[data-a=warmDone]'); await p.waitForTimeout(100); await p.setViewportSize({ width: 375, height: 667 }); ok('Also on a small phone, once the warm-up is answered', await p.locator('.done-set').evaluate(e => e.getBoundingClientRect().bottom <= innerHeight), await p.locator('.done-set').evaluate(e => e.getBoundingClientRect().bottom)); await p.setViewportSize({ width: 390, height: 844 });
 await p.click('.done-set'); await p.waitForTimeout(200); let a = (await S()).active, s0 = a.exercises[0].sets[0];
 ok('Set done saves those numbers and starts the rest', s0.done && s0.weight === w0 + 2.5 && s0.reps === tgt - 1 && !!a.rest);
 await p.click('#resttile [data-a=restAdj][data-v="15"]'); await p.click('#resttile [data-a=restSkip]'); ok('Skip rest in the tile', !(await S()).active.rest && await p.locator('#resttile #restLeft').count() === 0);

@@ -1,54 +1,75 @@
 // Estimated muscle recovery (NOT a medical measurement). Pure.
 import { getExercise, MUSCLE_RECOVERY_H } from '../data/exercises.js';
 import { clamp } from './util.js';
-import { isWorking } from './volume.js';
+import { isWorking, setVolume } from './volume.js';
 
 export const REGIONS = ['chest', 'upper_chest', 'back', 'lats', 'traps', 'front_delts', 'side_delts', 'rear_delts', 'biceps', 'triceps', 'forearms', 'abs', 'core', 'quads', 'hamstrings', 'glutes', 'calves', 'adductors'];
-export const STATUS_COLORS = { ready: '#3ddc84', recent: '#ffd23f', fatigued: '#ff9f1c', high: '#ff4d4d', none: 'var(--st-none)' };
+// 'rest' = recovery recommended, 'none' = not enough information.
+export const STATUS_COLORS = { ready: '#3ddc84', recent: '#ffd23f', fatigued: '#ff9f1c', high: '#ff4d4d', rest: '#a3123a', none: 'var(--st-none)' };
+export const STATUS_LABEL = { ready: 'Ready', recent: 'Mostly recovered', fatigued: 'Moderate fatigue', high: 'High fatigue', rest: 'Recovery recommended', none: 'Not enough information' };
+export const CHECKIN_MS = 36 * 3600000;
 
-function rpeFactor(s) {
-  if (s.rpe != null && s.rpe !== '') return clamp(+s.rpe / 8, 0.7, 1.25);
-  if (s.rir != null && s.rir !== '') return clamp((10 - +s.rir) / 8, 0.7, 1.25);
-  return 1;
+const has = v => v !== '' && v != null && !isNaN(v);
+function effortFactor(s) {
+  const rpe = has(s.rpe) ? +s.rpe : has(s.rir) ? 10 - +s.rir : null;
+  return rpe == null ? 1 : clamp(rpe / 8, 0.7, 1.25);
 }
 
+/**
+ * Fatigue left in each muscle, 0–100. Each working set adds one unit (half for a secondary muscle), scaled by effort
+ * (RPE/RIR) and, a little, by how its volume compares with the person's usual set of that exercise. It fades with
+ * time, slower for large muscles and for muscles trained on three or more of the last seven days.
+ * A check-in (sleep, energy, fatigue, soreness) shifts the score for 36 hours. An estimate, not a measurement.
+ */
 export function recoveryMap(history, { custom = [], inputs = {}, now = Date.now() } = {}) {
-  const load = {}, last = {};
+  const load = {}, last = {}, days = {}, usual = {}, rows = [];
   for (const h of history) {
-    if (!h.endedAt || now - h.endedAt > 10 * 86400000) continue;
-    const hrs = (now - h.endedAt) / 3600000;
+    if (!h.endedAt || h.endedAt > now + 60000) continue;
+    const hrs = Math.max(0, (now - h.endedAt) / 3600000);
     for (const it of h.exercises || []) {
-      const ex = getExercise(it.exId, custom); if (!ex) continue;
-      const work = (it.sets || []).filter(isWorking);
-      if (!work.length) continue;
-      const f = work.reduce((a, s) => a + rpeFactor(s), 0);
-      const add = (m, k) => {
-        const tau = (MUSCLE_RECOVERY_H[m] || 40) * 0.8;
-        load[m] = (load[m] || 0) + f * k * Math.exp(-hrs / tau);
-        last[m] = Math.min(last[m] ?? Infinity, hrs);
-      };
-      ex.primary.forEach(m => add(m, 1));
-      ex.secondary.forEach(m => add(m, 0.5));
+      const ex = getExercise(it.exId, custom), work = (it.sets || []).filter(isWorking); if (!ex || !work.length) continue;
+      for (const m of ex.primary.concat(ex.secondary)) last[m] = Math.min(last[m] ?? Infinity, hrs);
+      if (hrs > 90 * 24) continue;
+      const u = usual[it.exId] ||= { v: 0, n: 0 };
+      for (const s of work) { u.v += setVolume(ex, s, 75); u.n++; }
+      if (hrs <= 240) rows.push({ ex, work, hrs, id: it.exId });
+      if (hrs <= 168) ex.primary.forEach(m => (days[m] ||= new Set()).add(Math.floor(h.endedAt / 864e5)));
     }
   }
-  const fresh = inputs.date && now - inputs.date < 36 * 3600000;
-  const sleepAdj = fresh && inputs.sleepHours ? (inputs.sleepHours < 6 ? 10 : inputs.sleepHours < 7 ? 5 : 0) : 0;
-  const fatAdj = fresh && inputs.fatigue ? (inputs.fatigue - 3) * 5 : 0;
+  for (const { ex, work, hrs, id } of rows) {
+    const mean = usual[id].v / usual[id].n;
+    const f = work.reduce((a, s) => a + effortFactor(s) * (mean > 0 ? clamp(Math.sqrt(setVolume(ex, s, 75) / mean), 0.85, 1.15) : 1), 0);
+    const add = (m, k) => { const tau = (MUSCLE_RECOVERY_H[m] || 40) * 0.8 * (1 + 0.1 * Math.max(0, (days[m]?.size || 0) - 2)); load[m] = (load[m] || 0) + f * k * Math.exp(-hrs / tau); };
+    ex.primary.forEach(m => add(m, 1)); ex.secondary.forEach(m => add(m, 0.5));
+  }
+  const fresh = !!inputs.date && now - inputs.date < CHECKIN_MS;
+  const n = k => fresh && has(inputs[k]) ? +inputs[k] : null;
+  const sleep = n('sleepHours'), fatigue = n('fatigue'), energy = n('energy'), soreAll = n('sore');
+  const adj = (sleep ? (sleep < 6 ? 10 : sleep < 7 ? 5 : 0) : 0) + (fatigue != null ? (fatigue - 3) * 5 : 0) + (energy != null ? (3 - energy) * 3 : 0) + (soreAll != null ? Math.max(0, soreAll - 2) * 4 : 0);
   const out = {};
   for (const m of REGIONS) {
     let score = 100 * (1 - Math.exp(-(load[m] || 0) / 6));
     const sore = fresh ? (inputs.soreness?.[m] || 0) : 0;
-    score = clamp(score + sore * 15 + (score > 5 ? sleepAdj + fatAdj : 0), 0, 100);
+    score = clamp(score + sore * 15 + (score > 5 ? adj : 0), 0, 100);
     const hrs = last[m];
-    let status;
-    if ((hrs == null || hrs > 24 * 7) && score < 10 && !sore) status = 'none';
-    else if (score < 25) status = 'ready';
-    else if (score < 50) status = 'recent';
-    else if (score < 75) status = 'fatigued';
-    else status = 'high';
+    const status = hrs == null && !sore ? 'none' : score < 25 ? 'ready' : score < 50 ? 'recent' : score < 72 ? 'fatigued' : score < 88 ? 'high' : 'rest';
     out[m] = { score: Math.round(score), readiness: Math.round(100 - score), status, hoursSince: hrs ?? null, soreness: sore };
   }
   return out;
+}
+
+// What the recovery map can say about one muscle: facts from the log, then a suggestion.
+export function muscleDetail(m, history, { custom = [], inputs = {}, now = Date.now(), profile = {} } = {}) {
+  const r = recoveryMap(history, { custom, inputs, now })[m], recent = [];
+  for (const h of [...history].filter(h => h.endedAt && h.endedAt <= now).sort((a, b) => b.endedAt - a.endedAt)) {
+    let direct = 0, indirect = 0; const names = new Set();
+    for (const it of h.exercises || []) { const ex = getExercise(it.exId, custom), n = (it.sets || []).filter(isWorking).length; if (!ex || !n) continue; if (ex.primary.includes(m)) { direct += n; names.add(ex.name); } else if (ex.secondary.includes(m)) indirect += n; }
+    if (direct || indirect) recent.push({ date: h.endedAt, direct, indirect, names: [...names] });
+    if (recent.length === 3) break;
+  }
+  const sets = weeklySets(history, custom, now)[m] || 0, high = profile.experience === 'beginner' ? 14 : 20;
+  const advice = r.soreness >= 2 ? 'sore' : r.status === 'none' ? 'none' : r.status === 'rest' || r.status === 'high' ? 'rest' : r.status === 'fatigued' ? 'light' : sets >= high ? 'enough' : r.status === 'recent' ? 'normal' : 'go';
+  return { ...r, recent, weekSets: sets, advice };
 }
 
 export function weeklySets(history, custom = [], now = Date.now(), days = 7) {

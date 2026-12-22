@@ -13,19 +13,24 @@ index.html, manifest.webmanifest, sw.js, icons/
 css/app.css          the look: colour tiles, light, dark and AMOLED
 fonts/               Plus Jakarta Sans (SIL Open Font License, see fonts/OFL.txt)
 js/app.js            routing, nav, theme, service worker
-js/store.js          local persistence, backup/restore, CSV/JSON export
+js/version.js        the version number (keep sw.js the same)
+js/store.js          saving, migration, restore points, backup, import, CSV/JSON export
+js/idb.js            the second copy in IndexedDB
 js/workflow.js       draft → active session → history lifecycle
 js/i18n.js           English / Indonesian strings
 js/data/exercises.js 236 exercises (muscles, equipment, cues, safety) + movement-pattern guidance
 js/data/media.js     which movement picture belongs to which exercise
 media/               movement pictures and credits
 js/engine/           pure logic, no DOM (unit-testable)
+  work.js, time.js   what counts as done; how long things take
+  validate.js        checks backups, merges them
+  adjust.js          fits a plan or a running workout to a new time
   generator.js       workout generation, time model, substitutions, "Just plan my workout"
   progression.js     double progression, e1RM, PRs (never auto-increases weight)
   limits.js          body-part limitations → exercises to leave out
   recovery.js        muscle readiness estimates (heatmap)
   volume.js          per-set/exercise/muscle volume, equipment conventions
-  calories.js        MET-based estimates (+ optional heart-rate / wearable override)
+  calories.js        time ledger and MET-based estimates (+ optional heart rate / wearable)
   weekly.js          2–6 day splits, missed-session rescheduling
   programme.js       the built-in Upper/Lower programme → plan (data in js/data/programme.js)
   review.js          weekly review: sets vs target, improvements, focus
@@ -35,16 +40,23 @@ js/engine/           pure logic, no DOM (unit-testable)
   answers.js         built-in answers and exercise lookup for the coach
 js/integrations/wearables.js  adapter interface for future Apple Health / Health Connect / WHOOP / Fitbit / Garmin
 js/ui/               screens
-tests/v13.mjs        end-to-end checks for limitations and private defaults
-tests/v15.mjs        colour tiles, big set controls, contrast, theme change on upgrade
-tests/v14.mjs        coach injuries and questions, balanced programme under limitations
-tests/v12.mjs        end-to-end checks for the movement pictures
-tests/v11.mjs        end-to-end checks for version 1.1, including upgrading v1.0 data
-tests/scenarios.mjs  end-to-end checks of the 9 required scenarios (Playwright)
+tests/               see below
+docs/                CALCULATIONS.md (formulas), DATA.md (storage, migration, backup)
+CHANGELOG.md, ROADMAP.md
 ```
 
 ## Tests
-`npx http-server -p 8080 -c-1 . & node tests/scenarios.mjs && node tests/v11.mjs` (needs Playwright + Chrome).
+Need Node 22 and Playwright with Chromium. The browser tests expect the folder on port 8080: `npx http-server -p 8080 -c-1 .`
+
+| File | What |
+|---|---|
+| `v16-engine.mjs` | calculations, advice, backups, coach commands (no browser) |
+| `v16-generate.mjs` | 1,200 generated workouts, with measured accuracy (no browser) |
+| `i18n.mjs` | every text exists in Indonesian (no browser) |
+| `v16.mjs` | the 28 functional checks, migration from 1.0, damaged data |
+| `v16-offline.mjs` | offline, updates, full storage; `OLD=<folder of an older release>` adds the update from it |
+| `v16-layout.mjs` | seven screen sizes, both languages; `SHOTS=<folder>` saves screenshots |
+| `scenarios.mjs`, `v11`–`v15.mjs` | everything from earlier versions |
 
 ## Notes
 - This repository is public. Profile details, limitations and workouts live only in each user's browser storage; `defaultState()` must stay neutral.

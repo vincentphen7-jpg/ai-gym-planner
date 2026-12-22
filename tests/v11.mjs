@@ -77,9 +77,9 @@ await test('plates', async () => {
 await test('import', async () => {
   const before = await S(); const imp = async t => { await hash('profile'); await click('[data-a=impPaste]'); await p.fill('[name=t]', t); await click('.modal form .btn'); };
   const good = await p.evaluate(() => window.__gym.store.exportJSON()); let safe = true;
-  for (const bad of ['{"profile":{},"history":[{}]}', good.slice(0, good.length / 2), '[]', 'null', '{}', good.replace(/"sets": \[/, '"setz": [')]) { await imp(bad); if (await p.locator('[data-a=impGo]').count()) safe = false; await click('.modal .btn'); }
+  for (const bad of ['{"profile":{},"history":[{}]}', good.slice(0, good.length / 2), '[]', 'null', '{}', good.replace(/"sets": \[/, '"setz": [')]) { await imp(bad); if (await p.locator('[data-a=impReplace]').count()) safe = false; await click('.modal .btn'); }
   const now = await S(); ok('Damaged backups are refused, data untouched', safe && JSON.stringify(now.history) === JSON.stringify(before.history));
-  const o = JSON.parse(good); o.data.history = o.data.history.slice(0, 1); await imp(JSON.stringify(o)); await shot('import'); await click('[data-a=impGo]'); const mid = (await S()).history.length;
+  const o = JSON.parse(good); o.data.history = o.data.history.slice(0, 1); await imp(JSON.stringify(o)); await shot('import'); await click('[data-a=impReplace]'); await click('[data-a=impGo]'); const mid = (await S()).history.length;
   await click('#toast button'); ok('Good backup restores and can be undone', mid === 1 && (await S()).history.length === before.history.length, `${before.history.length} → ${mid} → ${(await S()).history.length}`); });
 await test('backup', async () => {
   await p.evaluate(() => window.__gym.store.update(s => { s.backup = { lastAt: Date.now() - 20 * 86400000, count: 0, snoozeUntil: null }; })); await hash('home');
