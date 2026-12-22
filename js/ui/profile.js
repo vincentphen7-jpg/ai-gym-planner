@@ -4,16 +4,19 @@ import { esc, S, on, ex, modal, closeModal, toast, chips, downloadText, dateLabe
 import { EQUIPMENT, MUSCLES, allExercises } from '../data/exercises.js';
 import { uid, localDate, toDisplay, fromDisplay } from '../engine/util.js';
 import { LIMITS, PARTS, levelOf, ruledOutBy, limitedIds } from '../engine/limits.js';
+import { CHECKIN_MS } from '../engine/recovery.js';
+import { VERSION } from '../version.js';
 import { WEARABLES } from '../integrations/wearables.js';
-import { go, applyTheme, installPrompt } from '../app.js';
+import { go, applyTheme, installPrompt, updateReady } from '../app.js';
 
 const GOALS = [['muscle', 'Muscle building'], ['fat_loss', 'Fat loss'], ['recomp', 'Body recomposition'], ['strength', 'Strength training'], ['general', 'General fitness'], ['endurance', 'Endurance']];
 let editGym = null;
 
 export function renderProfile() {
   const s = S(), p = s.profile, st = s.settings, u = units();
-  const ri = s.recoveryInputs; const fresh = ri.date && Date.now() - ri.date < 36 * 3600000;
+  const ri = s.recoveryInputs; const fresh = ri.date && Date.now() - ri.date < CHECKIN_MS;
   return `<header class="top"><h1>${T('Profile')}</h1></header>
+  ${updateReady() ? `<section class="card backup"><b>${T('A new version is ready')}</b><p class="mute small">${T(s.active ? 'Finish your workout first. The update waits.' : 'It takes a few seconds. Your data stays as it is.')}</p>${s.active ? '' : `<div class="row"><button class="btn small" data-a="reloadApp">${T('Update')}</button></div>`}</section>` : ''}
   <section class="card"><h3>${T('Fitness profile')}</h3><form class="form grid2" data-s="noop">
     <label>${T('Name')}<input value="${esc(p.name)}" data-c="pf" data-k="name"></label>
     <label>${T('Age')}<input type="number" inputmode="numeric" value="${p.age}" data-c="pf" data-k="age" data-n="1"></label>
@@ -34,7 +37,7 @@ export function renderProfile() {
 
   <section class="card"><h3>${T('Recovery check-in')}</h3>
     <div class="form grid2"><label>${T('Sleep last night (h)')}<input type="number" step="0.5" inputmode="decimal" value="${fresh && ri.sleepHours != null ? ri.sleepHours : ''}" data-c="ri" data-k="sleepHours"></label>
-    <label>${T('Fatigue (1-5)')}<input type="number" min="1" max="5" inputmode="numeric" value="${fresh && ri.fatigue != null ? ri.fatigue : ''}" data-c="ri" data-k="fatigue"></label></div>
+    ${[['energy', 'Energy (1-5)'], ['sore', 'Muscle soreness (1-5)'], ['fatigue', 'Fatigue (1-5)']].map(([k, l]) => `<label>${T(l)}<input type="number" min="1" max="5" inputmode="numeric" value="${fresh && ri[k] != null ? ri[k] : ''}" data-c="ri" data-k="${k}"></label>`).join('')}</div><p class="mute small">${T('1 = very low, 5 = very high')}</p>
     <p class="lbl">${T('Sore muscles')}</p>${chips(MUSCLES.filter(m => m !== 'shoulders').map(m => [m, ML(m)]), { name: 'sore', selected: fresh ? Object.keys(ri.soreness || {}).filter(k => ri.soreness[k]) : [], multi: true, action: 'riSore' })}
     <p class="mute small">${T('Estimates only, not medical measurements.')} ${T('Check-ins expire after 36 hours.')}</p></section>
 
@@ -48,6 +51,7 @@ export function renderProfile() {
     <label>${T('Theme')}<select data-c="set" data-k="theme">${[['light', 'Light'], ['dark', 'Dark'], ['amoled', 'AMOLED black'], ['system', 'System']].map(([v, l]) => `<option value="${v}" ${st.theme === v ? 'selected' : ''}>${T(l)}</option>`).join('')}</select></label>
     <label>${T('Default rest (s, blank = auto)')}<input type="number" step="15" inputmode="numeric" value="${p.defaultRest || ''}" data-c="pf" data-k="defaultRest" data-n="1"></label>
     <label>${T('Weight buttons')} (${u})<input value="${st.steps.join(', ')}" data-c="setSteps"></label></div>
+    <details><summary>${T('Smallest weight step')}</summary><p class="mute small">${T('How much one step up is at your gym. Suggestions use it. Blank = normal step.')}</p><div class="form grid2">${[['bb', 'Barbell'], ['db', 'Dumbbell'], ['machine', 'Machine'], ['cable', 'Cable']].map(([k, l]) => `<label>${T(l)} (${u})<input type="number" inputmode="decimal" step="any" min="0" max="50" value="${p.increments[k] ? Math.round(toDisplay(p.increments[k], u) * 100) / 100 : ''}" data-c="setInc" data-k="${k}"></label>`).join('')}</div></details>
     <label class="switch"><input type="checkbox" data-c="setB" data-k="sound" ${st.sound ? 'checked' : ''}> ${T('Sound')}</label>
     <label class="switch"><input type="checkbox" data-c="setB" data-k="vibrate" ${st.vibrate ? 'checked' : ''}> ${T('Vibration')}</label>
     <label class="switch"><input type="checkbox" data-c="setB" data-k="autoRest" ${st.autoRest ? 'checked' : ''}> ${T('Auto-start rest timer')}</label>
@@ -64,9 +68,14 @@ export function renderProfile() {
     <button class="btn small ghost" data-a="impPaste">${T('Paste backup')}</button>
     ${installPrompt() ? `<button class="btn small" data-a="install">${T('Install app')}</button>` : ''}</div>
     <label class="form">${T('Backup reminder')}<select data-c="setBackup">${[[7, T('Every {0} days', 7)], [14, T('Every {0} days', 14)], [30, T('Every {0} days', 30)], [0, T('Off')]].map(([v, l]) => `<option value="${v}" ${+st.backupDays === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <button class="btn small danger" data-a="resetAsk">${T('Reset all data')}</button>
-    <p class="mute small">${store.storageOk ? T('Saved locally on this device.') : '⚠ ' + T('Storage is unavailable here, so data lasts only until you close this page. Use Export JSON.')}</p></section>
-  <p class="mute small center">AI Gym Planner · v1.5 · ${T('Calories and recovery are estimates, not medical measurements.')}<br>${T('Movement pictures')}: <a href="media/CREDITS.md" target="_blank" rel="noopener">Everkinetic, Bryl Lim, GymMane, Alex Mollard</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>`;
+    <button class="btn small ghost" data-a="pointsAsk">${T('Restore points')}</button> <button class="btn small danger" data-a="resetAsk">${T('Reset all data')}</button>
+    ${storageLine()}</section>
+  <p class="mute small center">AI Gym Planner · v${VERSION} · ${T('Calories and recovery are estimates, not medical measurements.')}<br>${T('Movement pictures')}: <a href="media/CREDITS.md" target="_blank" rel="noopener">Everkinetic, Bryl Lim, GymMane, Alex Mollard</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>`;
+}
+
+function storageLine() {
+  const h = store.getHealth();
+  return `<p class="mute small">${h.failing ? '⚠ ' + T('Saving does not work here, so data lasts only until you close this page. Use Export JSON.') : `${T('Saved on this device.')} ${h.copy ? T('A checked second copy is kept too.') : h.copy === false ? T('The second copy could not be made; exports matter more here.') : ''}${h.compact ? ' ' + T('The small store is full, so workouts are kept in the larger one.') : ''}`} ${T('Deleting the app or clearing browser data removes everything, so keep an exported backup.')}</p>`;
 }
 
 // Limitations: choose body parts, then how strict to be for each. Every generated plan follows this.
@@ -104,11 +113,12 @@ on('pfInj', el => { const v = el.dataset.v; store.update(st => { const q = st.pr
 on('pfLevel', el => { store.update(st => { st.profile.limitLevel[el.dataset.name] = el.dataset.v; }); go(); });
 on('unpref', el => { store.update(st => { st.profile.preferred = st.profile.preferred.filter(x => x !== el.dataset.id); }); go(); });
 on('undislike', el => { store.update(st => { st.profile.disliked = st.profile.disliked.filter(x => x !== el.dataset.id); }); go(); });
-on('ri', el => { store.update(st => { st.recoveryInputs[el.dataset.k] = el.value === '' ? null : +el.value; st.recoveryInputs.date = Date.now(); }, { silent: true }); });
-on('riSore', el => { const m = el.dataset.v; store.update(st => { const r = st.recoveryInputs; if (!r.date || Date.now() - r.date > 36 * 3600000) r.soreness = {}; r.soreness[m] = r.soreness[m] ? 0 : 2; r.date = Date.now(); }); go(); });
+on('ri', el => { const k = el.dataset.k, v = el.value === '' ? null : Math.max(k === 'sleepHours' ? 0 : 1, Math.min(k === 'sleepHours' ? 24 : 5, +el.value)); if (v != null) el.value = v; store.update(st => { const r = st.recoveryInputs; if (!r.date || Date.now() - r.date > CHECKIN_MS) Object.assign(r, { soreness: {}, sleepHours: null, energy: null, sore: null, fatigue: null }); r[k] = v; r.date = Date.now(); }, { silent: true }); });
+on('riSore', el => { const m = el.dataset.v; store.update(st => { const r = st.recoveryInputs; if (!r.date || Date.now() - r.date > CHECKIN_MS) r.soreness = {}; r.soreness[m] = r.soreness[m] ? 0 : 2; r.date = Date.now(); }); go(); });
 on('set', el => { const k = el.dataset.k; store.update(st => { st.settings[k] = el.value; if (k === 'units') st.active?.exercises.forEach(i => i.sets.forEach(s => { delete s.typed?.w; })); }); if (k === 'lang') setLang(el.value); if (k === 'theme') applyTheme(); go(); });
 on('setB', el => { store.update(st => { st.settings[el.dataset.k] = el.checked; }, { silent: true }); });
 on('setSteps', el => { const v = el.value.split(/[,\s]+/).map(Number).filter(x => x && !isNaN(x)); if (v.length) store.update(st => { st.settings.steps = v.slice(0, 8); }, { silent: true }); });
+on('setInc', el => { const v = +el.value, k = el.dataset.k; store.update(st => { if (v > 0) st.profile.increments[k] = Math.round(fromDisplay(Math.min(50, v), units()) * 100) / 100; else delete st.profile.increments[k]; }, { silent: true }); });
 on('gymAdd', () => { const id = uid('gym'); store.update(st => { st.gyms.push({ id, name: 'New Gym', equipment: ['bodyweight', 'dumbbells'], custom: [] }); }); editGym = id; go(); });
 on('gymEdit', el => { editGym = editGym === el.dataset.id ? null : el.dataset.id; go(); });
 on('gymDone', () => { editGym = null; go(); });
@@ -130,16 +140,32 @@ on('expJson', async () => {
 on('setBackup', el => { store.update(st => { st.settings.backupDays = +el.value; }, { silent: true }); });
 on('expCsv', () => downloadText(`gym-sets-${localDate()}.csv`, store.exportCSV(id => ex(id)?.name), 'text/csv'));
 let pending = null;
+const long = { day: 'numeric', month: 'long', year: 'numeric' };
 function askImport(text) {
-  try { const b = store.parseBackup(text); pending = text;
-    modal(`<h2>${T('Restore this backup?')}</h2><p>${T('It has {0} workouts', b.workouts)}${b.exportedAt ? ` (${esc(dateLabel(b.exportedAt, { day: 'numeric', month: 'long', year: 'numeric' }))})` : ''}. ${T('It replaces everything on this device, including your {0} workouts here.', S().history.length)}</p><div class="row"><button class="btn" data-a="impGo">${T('Restore')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>`);
+  try {
+    const b = store.parseBackup(text), m = store.previewMerge(text), here = S().history.length; pending = { text, workouts: b.workouts };
+    modal(`<h2>${T('Import backup')}</h2><p>${T('It has {0} workouts', b.workouts)}${b.exportedAt ? ` (${esc(dateLabel(b.exportedAt, long))})` : ''}. ${T('This device has {0}.', here)}</p>
+      <div class="stack-list choices"><button class="btn full" data-a="impMerge">${T('Merge: add what is missing')}</button>
+      <p class="mute small">${T('{0} new workouts, {1} already here. Your profile and settings stay.', m.added, m.same + m.kept)}${m.kept ? ' ' + T('{0} differ from the backup; the ones on this device are kept.', m.kept) : ''}</p>
+      <button class="btn full danger" data-a="impReplace">${T('Replace everything')}</button><button class="btn full ghost" data-a="closeModal">${T('Cancel')}</button></div>`);
   } catch (e) { modal(`<h2>${T('Backup not restored')}</h2><p>${esc(T(e.message))}</p><p class="mute">${T('Your data on this device is unchanged.')}</p><button class="btn full" data-a="closeModal">${T('Close')}</button>`); }
 }
 const refresh = () => { setLang(S().settings.lang); applyTheme(); closeModal(); go(); };
-on('impGo', () => { if (!pending) return; store.importJSON(pending); pending = null; refresh(); toast(T('Backup restored'), { a: 'impUndo', label: T('Undo') }); });
+on('impMerge', () => { if (!pending) return; const { report: m } = store.importJSON(pending.text, 'merge'); pending = null; refresh(); toast(T('{0} workouts added', m.added), { a: 'impUndo', label: T('Undo') }); });
+on('impReplace', () => { if (!pending) return; const s = S();
+  modal(`<h2>${T('Replace everything?')}</h2><p>${T('The {0} workouts, profile and settings on this device make way for the {1} workouts in the backup.', s.history.length, pending.workouts)}</p>${s.active ? `<p class="note warnnote">${T('Your running workout is replaced too. Finish it first if you want to keep it.')}</p>` : ''}<p class="mute small">${T('A restore point of today is kept.')}</p><div class="row wrap"><button class="btn danger" data-a="impGo">${T('Replace')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>`); });
+on('impGo', () => { if (!pending) return; store.importJSON(pending.text, 'replace'); pending = null; refresh(); toast(T('Backup restored'), { a: 'impUndo', label: T('Undo') }); });
 on('impUndo', () => { if (store.undoImport()) { refresh(); toast(T('Your earlier data is back')); } });
-on('impFile', async el => { const f = el.files?.[0]; el.value = ''; if (f) askImport(await f.text()); });
+const WHY = { auto: 'Weekly copy', upgrade: 'Before the update', import: 'Before an import', damaged: 'Damaged data, kept as it was' };
+on('pointsAsk', async () => {
+  const l = await store.points(), sp = await store.space();
+  modal(`<h2>${T('Restore points')}</h2><p class="mute">${T('Older copies kept on this device. Restoring asks first.')}</p>${l.length ? `<ul class="list points">${l.map(p => `<li><div><b>${T(WHY[p.why] || 'Copy')}</b><p class="mute small">${esc(dateLabel(p.at, long))}${p.workouts != null ? ` · ${T('{0} workouts', p.workouts)}` : ''}</p></div><span class="row tight"><button class="btn small ghost" data-a="pointSave" data-id="${esc(p.id)}">${T('Download')}</button>${p.why === 'damaged' ? '' : `<button class="btn small" data-a="pointUse" data-id="${esc(p.id)}">${T('Use')}</button>`}</span></li>`).join('')}</ul>` : `<p>${T('None yet. One is made every week and before each import.')}</p>`}
+    ${sp?.quota ? `<p class="mute small">${T('Used: {0} MB of about {1} MB.', (sp.used / 1e6).toFixed(1), Math.round(sp.quota / 1e6))}</p>` : ''}`);
+});
+on('pointSave', async el => { const t = await store.pointText(el.dataset.id); if (t) downloadText(`gym-${el.dataset.id}.json`, t, 'application/json'); });
+on('pointUse', async el => { const t = await store.pointText(el.dataset.id); if (t) askImport(t); else toast(T('This copy could not be read')); });
+on('impFile', async el => { const f = el.files?.[0]; if (!f) return; const text = await f.text().catch(() => ''); el.value = ''; askImport(text); });
 on('impPaste', () => modal(`<h2>${T('Import backup')}</h2><form data-s="impText" class="form"><textarea name="t" rows="8" placeholder="${T('Paste JSON backup')}"></textarea><button class="btn full">${T('Import backup')}</button></form>`));
 on('impText', f => askImport(new FormData(f).get('t')));
 on('resetAsk', () => modal(`<h2>${T('Reset all data')}?</h2><p class="mute">${T('History, templates, gyms and settings will be erased from this device. Export a backup first if you want to keep them.')}</p><div class="row"><button class="btn danger" data-a="resetGo">${T('Delete')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>`));
-on('resetGo', () => { store.reset(); closeModal(); setLang('en'); applyTheme(); go('home'); });
+on('resetGo', async () => { closeModal(); await store.reset();  setLang('en'); applyTheme(); go('home'); });

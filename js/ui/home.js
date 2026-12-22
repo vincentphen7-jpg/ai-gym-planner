@@ -3,7 +3,7 @@ import * as wf from '../workflow.js';
 import { T, ML } from '../i18n.js';
 import { esc, S, on, W, wNum, chips, dateLabel, toast } from './common.js';
 import { bodyMap } from './bodymap.js';
-import { recoveryMap, STATUS_COLORS, suggestMuscles } from '../engine/recovery.js';
+import { recoveryMap, STATUS_COLORS, STATUS_LABEL, suggestMuscles } from '../engine/recovery.js';
 import { justPlan, DURATIONS, CATEGORIES } from '../engine/generator.js';
 import { allRecentPRs } from '../engine/progression.js';
 import { fmtDur, startOfWeek, localDate, addDays } from '../engine/util.js';
@@ -14,12 +14,14 @@ import { mediaFor } from '../data/media.js';
 import { limitedIds } from '../engine/limits.js';
 import { topLift } from '../engine/review.js';
 import { tileArt } from './demo.js';
-import { go } from '../app.js';
+import { begin } from './start.js';
+import { checkinRow } from './recovery.js';
+import { go, updateReady } from '../app.js';
 
 export const QUICK_CATS = ['ai', 'push', 'pull', 'legs', 'upper', 'lower', 'full', 'chest_tri', 'back_bi', 'shoulders_arms', 'cardio'];
 let quick = { minutes: null, category: 'ai' };
 
-export function statusLabel(st) { return T({ ready: 'Ready', recent: 'Recently trained', fatigued: 'Potentially fatigued', high: 'High load', none: 'Not recently trained' }[st]); }
+export function statusLabel(st) { return T(STATUS_LABEL[st]); }
 export function legend() { return `<div class="legend">${Object.entries(STATUS_COLORS).map(([k, c]) => `<span><i style="background:${c}"></i>${statusLabel(k)}</span>`).join('')}</div>`; }
 
 const cap = x => x[0].toUpperCase() + x.slice(1);
@@ -52,6 +54,7 @@ export function renderHome() {
   return `
   <header class="top"><h1>${esc([greet, s.profile.name].filter(Boolean).join(', '))}</h1><span class="today">${esc(dateLabel(Date.now()))}</span></header>
   ${s.active ? `<section class="card resume"><div><b>${T('Unfinished workout')}</b><p class="mute">${esc(s.active.name)} · ${fmtDur(wf.elapsedMs(s.active) / 1000)}</p></div><button class="btn" data-a="goActive">${T('Resume workout')}</button></section>` : ''}
+  ${updateReady() && !s.active ? `<section class="card backup"><b>${T('A new version is ready')}</b><p class="mute small">${T('It takes a few seconds. Your data stays as it is.')}</p><div class="row"><button class="btn small" data-a="reloadApp">${T('Update')}</button></div></section>` : ''}
   ${due ? `<section class="card backup"><b>${T('Back up your workouts')}</b><p class="mute small">${due.never ? T('Your data is only on this device and has never been backed up.') : T('{0} new workouts since your last backup, {1} days ago.', due.fresh, due.days)}</p><div class="row"><button class="btn small" data-a="expJson">${T('Back up now')}</button><button class="btn small ghost" data-a="backupLater">${T('Remind me in 3 days')}</button></div></section>` : ''}
   ${s.profile.setup === false ? `<section class="card setupcard"><b>${T('Set up your profile')}</b><p class="mute small">${T('Add your weight, experience, goal and any limitations, so workouts fit you. Everything stays on this device.')}</p><div class="row"><a class="btn small" href="#profile">${T('Set up')}</a><button class="btn small ghost" data-a="setupDone">${T('Not now')}</button></div></section>` : ''}
   <section class="tile indigo hero">
@@ -80,14 +83,15 @@ export function renderHome() {
   </section>
   <section class="card">
     <div class="hd"><h3>${T('Muscle recovery')}</h3><a href="#workout" data-a="goGen">${T('Workout')} →</a></div>
-    ${bodyMap({ fill: m => STATUS_COLORS[rec[m].status], labels: [T('Front'), T('Back')] })}
+    <div class="recmap">${bodyMap({ fill: m => STATUS_COLORS[rec[m].status], interactive: true, labels: [T('Front'), T('Back')] })}</div>
     ${legend()}
+    <p class="mute small center">${T('Tap a muscle for details.')}</p>${checkinRow()}
     <p class="mute small">${ready.length ? `${T('Ready')}: ${ready.map(g => esc(T(g[0].toUpperCase() + g.slice(1)))).join(', ')}. ` : ''}${T('Estimates only, not medical measurements.')}</p>
   </section>
   ${weekCard()}
   <section class="card">
     <h3>${T('Last workout')}</h3>
-    ${last ? `<button class="rowlink" data-a="openSummary" data-id="${last.id}"><div><b>${esc(T(last.name))}</b><p class="mute">${esc(dateLabel(last.endedAt))} · ${fmtDur((last.endedAt - last.startedAt - (last.pausedMs || 0)) / 1000)} · ${W(last.summary?.stats.totalVolume || 0)} · ~${Math.round(last.summary?.calories.total || 0)} ${T('kcal')}</p></div><span>›</span></button>` : `<p class="mute">${T('No workouts yet')}</p>`}
+    ${last ? `<button class="rowlink" data-a="openSummary" data-id="${last.id}"><div><b>${esc(T(last.name))}</b><p class="mute">${esc(dateLabel(last.endedAt))} · ${fmtDur(wf.elapsedMs(last) / 1000)} · ${W(wf.summaryOf(last).stats.totalVolume)} · ~${Math.round(wf.summaryOf(last).calories.total)} ${T('kcal')}</p></div><span>›</span></button>` : `<p class="mute">${T('No workouts yet')}</p>`}
   </section>
   <section class="card">
     <h3>${T('Recent PRs')}</h3>
@@ -130,7 +134,7 @@ on('quickGen', () => {
   wf.generate({ minutes, category: quick.category });
   go('plan');
 });
-on('startRec', el => { wf.generate({ minutes: quick.minutes || S().profile.sessionMin || 45, category: el.dataset.cat }); if (!S().draft.exercises.length) return go('plan'); wf.startFromDraft(); go('active'); });
+on('startRec', el => begin(() => wf.generate({ minutes: quick.minutes || S().profile.sessionMin || 45, category: el.dataset.cat })));
 on('viewRec', el => { wf.generate({ minutes: quick.minutes || S().profile.sessionMin || 45, category: el.dataset.cat }); go('plan'); });
 on('goActive', () => go('active'));
 on('goGen', () => go('workout'));

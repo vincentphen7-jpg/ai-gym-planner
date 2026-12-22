@@ -6,17 +6,27 @@ import { fmtDur, fmtW, uid, deepClone, fromDisplay } from '../engine/util.js';
 import { bodyMap } from './bodymap.js';
 import { STATUS_COLORS } from '../engine/recovery.js';
 import { go } from '../app.js';
-import { statusLabel } from './home.js';
+import { actualFields, readExtras, wearFields } from './active.js';
 
 const pct = v => (v >= 0 ? '+' : '−') + Math.abs(Math.round(v * 100)) + '%';
 export function current() { const s = S(); return s.history.find(h => h.id === s.lastSummaryId) || [...s.history].sort((a, b) => b.endedAt - a.endedAt)[0]; }
 
+const SOURCE = { activity: 'your sets, effort, body weight and time', 'heart rate': 'your average heart rate and logged sets', wearable: 'your wearable' };
+// Where the time and the calories come from, in plain numbers that add up.
+function calorieCard(c, h) {
+  const m = c.minutes, t = v => fmtDur(v * 60), planned = m.planned?.total, row = (a, b, sub) => `<li><b>${a}${sub ? `<small class="mute"> ${sub}</small>` : ''}</b><span>${b}</span></li>`;
+  const asked = (k, on) => on ? '' : `(${T(k ? 'planned {0} min, not confirmed' : 'not recorded', k)})`;
+  return `<section class="card"><details><summary>${T('Calories and time in detail')}</summary>
+    <ul class="list">${row(T('Total calories'), '~' + Math.round(c.total))}${row(T('Active calories'), '~' + Math.round(c.active), T('from the training itself'))}${row(T('Resting energy'), '~' + Math.round(c.resting), T('used in this time anyway'))}${c.wearable ? row(T('Your wearable'), c.wearable.kcal, T(c.wearable.kind === 'active' ? 'active calories' : 'total calories')) + row(T('App estimate, for comparison'), '~' + Math.round(c.appEstimate), T('not added')) : ''}</ul>
+    <p class="mute small">${T('Based on {0}.', T(SOURCE[c.source] || SOURCE.activity))} ${T('The range is a rule-of-thumb margin of about {0}%, not a measured or medical value.', Math.round(c.margin * 100))}</p>
+    <h3>${T('Where the time went')}</h3><ul class="list">${row(T('Lifting'), t(m.active))}${row(T('Rest'), t(m.rest))}${row(T('Warm-up'), t(m.warmup), asked(m.planned?.warmup, m.warmupLogged))}${row(T('Cooldown'), t(m.cooldown), asked(m.planned?.cooldown, m.cooldownLogged))}${row(T('Setup and moving around'), t(m.transition))}${row(T('Total'), t(m.total), planned ? T('planned {0} min', Math.round(planned)) : '')}${m.paused > 0.01 ? row(T('Paused, not counted'), t(m.paused)) : ''}</ul></details></section>`;
+}
+const STATUS = { partial: 'Partly done', skipped: 'Skipped', replaced: 'Replaced' };
 export function renderSummary() {
   const h = current();
   if (!h) return `<section class="card empty-state"><h2>${T('No workouts yet')}</h2></section>`;
-  if (!h.summary) h.summary = wf.buildSummary(h, S().history.filter(x => x.endedAt < h.endedAt));
-  const sm = h.summary, st = sm.stats, c = sm.calories;
-  const dur = (h.endedAt - h.startedAt - (h.pausedMs || 0)) / 1000;
+  const sm = wf.summaryOf(h), st = sm.stats, c = sm.calories;
+  const dur = wf.elapsedMs(h) / 1000;
   const sets = st.setsPerMuscle; const maxS = Math.max(1, ...Object.values(sets));
   const heat = m => sets[m] ? `color-mix(in srgb, var(--accent) ${Math.round(25 + 75 * sets[m] / maxS)}%, var(--m-base))` : 'var(--m-base)';
   const k = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
@@ -26,8 +36,9 @@ export function renderSummary() {
     <div class="kpis k3">${k(fmtDur(dur), T('Duration'))}${k(fmtDur(c.minutes.active * 60), T('Active time'))}${k(fmtDur(c.minutes.rest * 60), T('Rest time'))}
     ${k('~' + Math.round(c.total), T('Calories (est.)'))}${k(W(st.totalVolume), T('Volume'))}${k(st.exercisesCompleted, T('Exercises'))}
     ${k(st.workingSets, T('Working sets'))}${k(st.totalReps, T('Total reps'))}${k(esc(T(c.intensity[0].toUpperCase() + c.intensity.slice(1))), T('Intensity'))}</div>
-    <p class="mute small">${T('Calories are estimates.')} ${Math.round(c.range[0])}–${Math.round(c.range[1])} kcal · ${Math.round(c.active)} ${T('active')} · ${c.perMin.toFixed(1)} kcal/min · ${T('source')}: ${esc(T(c.source))}${c.source === 'wearable' ? ` (${T('app estimate')} ${Math.round(c.appEstimate)})` : ''}</p>
+    <p class="mute small">${T('Calories are estimates.')} ${T('Likely between {0} and {1} kcal.', Math.round(c.range[0]), Math.round(c.range[1]))}</p>
   </section>
+  ${calorieCard(c, h)}
   ${sm.prs.length ? `<section class="tile pink pr"><h3>🏆 ${T('Personal records')}</h3><ul class="list">${sm.prs.map(p => `<li><b>${esc(p.name)}</b><span>${p.type === 'reps' ? p.value + ' ' + T('reps') : p.type === 'e1rm' ? 'e1RM ' + W(p.value) : W(p.value)}</span></li>`).join('')}</ul></section>` : ''}
   <section class="card"><h3>${T('Muscles trained')}</h3>${bodyMap({ fill: heat, labels: [T('Front'), T('Back')] })}
     <div class="chips">${Object.entries(sets).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([m, n]) => `<span class="chip on static">${ML(m)} ${Math.round(n * 10) / 10}</span>`).join('')}</div></section>
@@ -35,7 +46,7 @@ export function renderSummary() {
     <ul class="dots">
       ${sm.improved.length ? `<li>${T('Improved vs last time')}: <b>${sm.improved.map(esc).join(', ')}</b>.</li>` : ''}
       ${sm.declined.length ? `<li>${T('Lower than last time')}: <b>${sm.declined.map(esc).join(', ')}</b>. ${T('Check sleep, food and recovery before pushing harder.')}</li>` : ''}
-      ${!sm.improved.length && !sm.declined.length ? `<li>${T('This session sets your baseline. Next time the app compares against it.')}</li>` : ''}
+      ${!sm.improved.length && !sm.declined.length && !(sm.compare || []).some(c => c.prev) ? `<li>${T('This session sets your baseline. Next time the app compares against it.')}</li>` : ''}
       ${sm.compare.filter(x => x.delta != null).map(x => `<li>${esc(x.name)}: ${x.e1Delta != null ? `${T('est. 1RM')} ${pct(x.e1Delta)}, ` : ''}${T('volume {0} vs previous session.', pct(x.delta))}</li>`).join('')}
       ${sm.volRecs.map(v => `<li>${ML(v.m)}: ${T('{0} sets this week.', v.n)} ${v.msg === 'below' ? T('Below the ~10–20 weekly sets often used for growth; add sets over the week if recovery allows.') : T('High weekly volume; consider holding steady to recover.')}</li>`).join('')}
       <li>${T('Training volume split: free weights {0}, machines/cables {1}, bodyweight {2} (tracked separately, not treated as equivalent).', W(st.byClass.free), W(st.byClass.machine), W(st.byClass.bodyweight))}</li>
@@ -47,7 +58,7 @@ export function renderSummary() {
   </section>
   <section class="card"><h3>${T('Exercises')}</h3>
     ${h.exercises.map(it => { const e = ex(it.exId); const done = it.sets.filter(s => s.done); const pe = st.perExercise.find(p => p.uid === it.uid); const kc = c.perExercise.find(p => p.uid === it.uid);
-      return `<div class="exsum"><div class="hd"><b>${esc(e?.name || it.name)}</b><span class="mute small">${pe ? W(pe.volume) : ''}${kc ? ` · ~${Math.round(kc.kcal)} kcal` : ''}</span></div>
+      return `<div class="exsum"><div class="hd"><b>${esc(e?.name || it.name)}${STATUS[pe?.status] ? ` <i class="tag">${T(STATUS[pe.status])}${pe.status === 'replaced' ? ' → ' + esc(ex(it.replacedBy)?.name || '') : pe.status === 'partial' ? ` ${done.length}/${it.sets.length + (it.cut?.length || 0)}` : ''}</i>` : ''}</b><span class="mute small">${pe ? W(pe.volume) : ''}${kc ? ` · ~${Math.round(kc.kcal)} kcal` : ''}</span></div>
       <p class="mute small">${done.map(s => `${s.type === 'warmup' ? 'W ' : ''}${s.weight !== '' && s.weight != null ? wNum(s.weight) + '×' : ''}${s.reps}${s.rpe ? ' @' + s.rpe : ''}`).join(' · ') || T('Skipped')}</p>${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}</div>`; }).join('')}
   </section>
   <section class="card"><h3>${T('Muscle recovery')}</h3>${bodyMap({ fill: m => STATUS_COLORS[sm.recovery[m].status], labels: [T('Front'), T('Back')] })}<p class="mute small">${T('Estimates only, not medical measurements.')}</p></section>
@@ -57,7 +68,7 @@ export function renderSummary() {
 
 // ----- shareable image -----
 function drawImage(h) {
-  const sm = h.summary, st = sm.stats, c = sm.calories, u = units();
+  const sm = wf.summaryOf(h), st = sm.stats, c = sm.calories, u = units();
   const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350;
   const g = cv.getContext('2d');
   const font = (w, s) => `${w} ${s}px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
@@ -65,7 +76,7 @@ function drawImage(h) {
   g.fillStyle = '#fff'; g.font = font(600, 34); g.fillText(T('Workout summary'), 72, 110);
   g.fillStyle = '#fff'; g.font = font(800, 86); g.fillText(T(h.name).slice(0, 22), 72, 210);
   g.fillStyle = '#dcd9ff'; g.font = font(500, 34); g.fillText(new Date(h.endedAt).toLocaleString(), 72, 265);
-  const dur = (h.endedAt - h.startedAt - (h.pausedMs || 0)) / 1000;
+  const dur = wf.elapsedMs(h) / 1000;
   const tiles = [[fmtDur(dur), 'Duration'], ['~' + Math.round(c.total) + ' kcal', 'Calories (est.)'], [fmtW(st.totalVolume, u, 0), 'Volume'], [String(st.workingSets), 'Working sets'], [String(st.totalReps), 'Total reps'], [String(sm.prs.length), 'PRs']];
   tiles.forEach(([v, l], i) => {
     const x = 72 + (i % 2) * 480, y = 330 + Math.floor(i / 2) * 170;
@@ -97,20 +108,23 @@ on('shareImg', async () => {
 const hist = id => S().history.find(h => h.id === id);
 on('histDup', el => { const h = deepClone(hist(el.dataset.id)); h.id = uid('ses'); h.name = h.name + ' (copy)'; store.update(st => { st.history.push(h); st.lastSummaryId = h.id; }); toast(T('Duplicate') + ' ✓'); go('summary'); });
 on('histRepeat', el => { wf.setDraft(wf.repeatSession(hist(el.dataset.id))); go('plan'); });
-on('histDel', el => { store.update(st => { st.history = st.history.filter(h => h.id !== el.dataset.id); }); closeModal(); go('progress'); });
+on('histDel', el => { const h = hist(el.dataset.id); if (!h) return; modal(`<h2>${T('Delete this workout?')}</h2><p>${esc(T(h.name))}, ${esc(dateLabel(h.endedAt))}. ${T('Records and progress are worked out again without it.')}</p><div class="row"><button class="btn danger" data-a="histDelGo" data-id="${h.id}">${T('Delete')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>`); });
+on('histDelGo', el => { wf.deleteHistory(el.dataset.id); closeModal(); go('progress'); });
 on('histEdit', el => {
   const h = hist(el.dataset.id);
   modal(`<h2>${T('Edit')}: ${esc(T(h.name))}</h2><form class="form" data-s="histSave" data-id="${h.id}">
     <label>${T('Name')}<input name="name" value="${esc(h.name)}"></label>
-    ${h.exercises.map((it, i) => `<fieldset><legend>${esc(ex(it.exId)?.name || it.name)}</legend>${it.sets.map((s, k) => `<div class="row tight"><span class="sn">${k + 1}</span><input name="w-${i}-${k}" type="number" step="0.5" value="${wNum(s.weight)}" aria-label="weight" placeholder="${units()}"><input name="r-${i}-${k}" type="number" value="${esc(s.reps)}" aria-label="reps" placeholder="reps"><label class="switch"><input type="checkbox" name="d-${i}-${k}" ${s.done ? 'checked' : ''}>✓</label></div>`).join('')}</fieldset>`).join('')}
+    ${h.exercises.map((it, i) => `<fieldset><legend>${esc(ex(it.exId)?.name || it.name)}</legend>${it.sets.map((s, k) => `<div class="row tight"><span class="sn">${k + 1}</span><input name="w-${i}-${k}" type="number" step="any" min="0" value="${wNum(s.weight)}" aria-label="weight" placeholder="${units()}"><input name="r-${i}-${k}" type="number" step="any" min="0" value="${esc(s.reps)}" aria-label="reps" placeholder="reps"><label class="switch"><input type="checkbox" name="d-${i}-${k}" ${s.done ? 'checked' : ''}>✓</label></div>`).join('')}</fieldset>`).join('')}
+    ${actualFields(h)}<details><summary>${T('Wearable data (optional)')}</summary>${wearFields(h.wearable || {})}</details>
     <button class="btn full">${T('Save')}</button></form><button class="btn danger small" data-a="histDel" data-id="${h.id}">${T('Delete')}</button>`, { wide: true });
 });
 on('histSave', f => {
   const fd = new FormData(f); const h = deepClone(hist(f.dataset.id));
   h.name = fd.get('name') || h.name;
   h.exercises.forEach((it, i) => it.sets.forEach((s, k) => {
-    const w = fd.get(`w-${i}-${k}`); s.weight = w === '' ? '' : Math.round(fromDisplay(+w, units()) * 100) / 100;
-    s.reps = +fd.get(`r-${i}-${k}`) || 0; s.done = !!fd.get(`d-${i}-${k}`);
+    const w = fd.get(`w-${i}-${k}`); s.weight = w === '' ? '' : Math.max(0, Math.round(fromDisplay(+w, units()) * 100) / 100) || 0;
+    s.reps = Math.max(0, Math.min(9999, +fd.get(`r-${i}-${k}`) || 0)); s.done = !!fd.get(`d-${i}-${k}`);
   }));
+  Object.assign(h, readExtras(fd));
   wf.saveEditedHistory(h); closeModal(); toast(T('Saved')); go();
 });

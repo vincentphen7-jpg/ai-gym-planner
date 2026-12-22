@@ -1,11 +1,13 @@
 // Workout lifecycle: draft → active session → history. Talks to the store.
 import * as store from './store.js';
-import { generateWorkout, estimatePlan, replaceInPlan, buildItem, mkSet, fitToDuration, justPlan, limitedIds, warmupFor, cooldownFor, gymEquipSet } from './engine/generator.js';
+import { generateWorkout, estimatePlan, replaceInPlan, buildItem, mkSet, justPlan, limitedIds, warmupFor, cooldownFor, gymEquipSet, finishPlan, fitToDuration, addExtra, alternatives, keyEquipment } from './engine/generator.js';
+import { fitRemaining, pendingSec, resizePlan } from './engine/adjust.js';
+import { activeMs, doneSets, isOpen, openSets, workingSets } from './engine/work.js';
 import { getExercise } from './data/exercises.js';
 import { syncWeek } from './engine/weekly.js';
 import { sessionStats, compareWithPrevious } from './engine/volume.js';
 import { estimateSession } from './engine/calories.js';
-import { detectPRs, recommend, e1rm, exerciseHistory } from './engine/progression.js';
+import { detectPRs, recommend, targetFor, e1rm, exerciseHistory } from './engine/progression.js';
 import { recoveryMap, weeklySets } from './engine/recovery.js';
 import { uid, deepClone, localDate } from './engine/util.js';
 import { setWorkSec } from './engine/calories.js';
@@ -24,22 +26,26 @@ export function withLimits(profile, extra) {
   return { ...profile, injuries: [...(profile.injuries || []), ...add], limitLevel: { ...profile.limitLevel, ...Object.fromEntries(add.map(k => [k, 'full'])) } };
 }
 export const profileFor = plan => withLimits(S().profile, plan?.protect);
-export const planCtx = plan => ctx({ profile: profileFor(plan), plan });
+// Equipment marked as not available counts for this plan or workout only, never for the gym itself.
+export const planCtx = plan => ctx({ profile: profileFor(plan), plan, excludeEquip: [...new Set([...(plan?.avoid || []), ...(plan?.unavailable || [])])] });
 
 export function generate(opts) {
   const s = S(), profile = withLimits(s.profile, opts.protect);
   if (opts.category === 'ai' && !opts.muscles?.length && !opts.excludeEquip?.length) {
     const jp = justPlan(ctx({ profile }));
-    if (jp.prog) return programme(jp.prog, opts.minutes, opts.protect);
+    if (jp.prog) return programme(jp.prog, opts.minutes, opts.protect, true);
   }
   const plan = generateWorkout({ ...ctx({ profile }), cooldownOn: opts.cooldownOn ?? s.settings.cooldown ?? undefined, ...opts });
   if (opts.protect) plan.protect = opts.protect;
+  if (opts.excludeEquip?.length) plan.avoid = [...opts.excludeEquip];
   store.update(st => { st.draft = plan; });
   return plan;
 }
-export function programme(day, minutes, protect) {
+// `exact` fits the programme session to the minutes the person asked for; otherwise the 30 or 60 minute version is kept as written.
+export function programme(day, minutes, protect, exact = false) {
   const plan = buildProgrammePlan(day, versionFor(minutes), ctx({ profile: withLimits(S().profile, protect) }));
   if (protect) plan.protect = protect;
+  if (exact && minutes && plan.exercises.length) { plan.minutes = minutes; plan.exact = true; fitToDuration(plan, S().customExercises, profileFor(plan)); finishPlan(plan, planCtx(plan)); }
   store.update(st => { st.draft = plan; });
   return plan;
 }
@@ -55,72 +61,71 @@ export function syncWeekPlan() {
 export function recalc(plan) { plan.estimate = estimatePlan(plan, S().customExercises); return plan; }
 export function setDraft(plan) { store.update(st => { st.draft = recalc(plan); }); }
 
-export function adjustDuration(plan, minutes) {
-  plan.minutes = minutes;
-  const est = fitToDuration(plan, S().customExercises);
-  if (est.totalMin < minutes * 0.8) { // much shorter now than allowed: regenerate with same targets
-    const fresh = generateWorkout({ ...planCtx(plan), minutes, muscles: plan.muscles, category: plan.category, seed: 7 });
-    if (plan.protect) fresh.protect = plan.protect;
-    fresh.name = plan.prog ? fresh.name : plan.name; return recalc(fresh);
-  }
-  return recalc(plan);
-}
+export function adjustDuration(plan, minutes) { return resizePlan(plan, minutes, planCtx(plan)); }
+// Optional cardio, mobility or accessory work for a plan that is shorter than asked.
+export function addExtraTo(kind) { let ok = false; store.update(st => { ok = !!st.draft && addExtra(st.draft, kind, planCtx(st.draft)); }); return ok; }
 
 // ---- sessions ----
 function toSession(plan) {
   const p = deepClone(plan);
-  p.exercises.forEach(it => { it.sets.forEach(s => { delete s.typed; s.done = false; s.reps = ''; s.rpe = ''; s.rir = ''; }); });
-  return { ...p, id: uid('ses'), planId: plan.id, startedAt: Date.now(), pausedMs: 0, pausedAt: null, endedAt: null, cur: 0, rest: null, lastDoneAt: null };
+  p.exercises.forEach(it => { delete it.cut; delete it.cutAll; delete it.replacedBy; it.sets.forEach(s => { delete s.typed; s.done = false; s.reps = ''; s.rpe = ''; s.rir = ''; }); });
+  return { ...p, id: uid('ses'), planId: plan.id, plannedMin: Math.round(plan.estimate?.totalMin || plan.minutes || 0) || null, actual: { warmup: null, cooldown: null }, pauses: [], startedAt: Date.now(), pausedMs: 0, pausedAt: null, endedAt: null, cur: 0, rest: null, lastDoneAt: null };
 }
-export function startFromDraft() {
-  const s = S(); if (!s.draft) return null;
-  if (s.active) return s.active;
-  store.update(st => { st.active = toSession(st.draft); st.draft = null; }, { immediate: true });
-  return S().active;
+/**
+ * The only way a workout starts. While another one is running it does nothing and says so, so nothing can be overwritten;
+ * js/ui/start.js then asks the person what to do. Returns { status: 'started' | 'blocked' | 'empty', session }.
+ */
+export function start(plan) {
+  const running = S().active; if (running) return { status: 'blocked', session: running };
+  if (!plan?.exercises?.some(i => !i.skipped && i.sets?.length)) return { status: 'empty', session: null };
+  store.update(st => { st.active = toSession(plan); if (st.draft?.id === plan.id) st.draft = null; }, { immediate: true });
+  return { status: 'started', session: S().active };
 }
-export function startPlan(plan) {
-  store.update(st => { st.active = toSession(plan); }, { immediate: true });
-  return S().active;
-}
+export const startFromDraft = () => start(S().draft).session;
+export const startPlan = plan => { const r = start(plan); return r.status === 'started' ? r.session : null; };
 // Warm-up and stretches for an older plan, following today's limitations.
 export function refreshWarmup(plan) {
   const { profile, gym } = planCtx(plan);
   plan.warmup = warmupFor(plan.minutes || 45, plan.muscles || [], gymEquipSet(gym), profile);
-  plan.cooldown = cooldownFor(plan.muscles || [], profile);
+  plan.cooldown = cooldownFor(plan.muscles || [], profile, plan.minutes);
   return plan;
 }
 export function repeatSession(h) {
   // Rebuild with fresh recommendations from latest history.
   const c = ctx();
   const plan = { ...deepClone(h), id: uid('plan'), createdAt: Date.now() };
-  plan.exercises = h.exercises.map(old => {
+  const kept = h.exercises.filter(i => !(i.skipped && !doneSets(i).length) && !i.replacedBy);
+  plan.exercises = (kept.length ? kept : h.exercises).map(old => {
     const e = getExercise(old.exId, c.custom); if (!e) return null;
     const it = buildItem(e, c.profile, c.history, false, ['Repeated from a previous workout'], old.target);
-    if (old.repMin && old.repMax) { it.repMin = old.repMin; it.repMax = old.repMax; it.rest = old.rest ?? it.rest; it.rec = recommend(e, it.repMin, it.repMax, c.history, c.profile); it.sets = [mkSet(1, it.rec.weight, it.rec.targetReps || it.repMax)]; }
-    const n = old.sets.filter(x => x.type !== 'warmup').length || it.sets.length;
-    it.sets = Array.from({ length: n }, (_, k) => mkSet(k + 1, it.sets[0]?.weight, it.sets[0]?.targetReps));
+    if (old.repMin && old.repMax) { it.repMin = old.repMin; it.repMax = old.repMax; it.rest = it.restBase = old.rest ?? it.rest; it.rec = recommend(e, it.repMin, it.repMax, c.history, c.profile); }
+    const n = old.sets.filter(x => x.type !== 'warmup').length + (old.cut || []).filter(x => x.type !== 'warmup').length || it.sets.length;
+    it.sets = Array.from({ length: n }, (_, k) => mkSet(k + 1, it.rec.weight, targetFor(it.rec, k, it.repMax)));
     it.supersetId = old.supersetId; it.dropSet = old.dropSet;
     return it;
   }).filter(Boolean);
-  delete plan.startedAt; delete plan.endedAt; delete plan.summary; delete plan.wearable; delete plan.pausedMs; delete plan.lastDoneAt;
+  delete plan.startedAt; delete plan.endedAt; delete plan.summary; delete plan.wearable; delete plan.pausedMs; delete plan.lastDoneAt; for (const k of ['pausedAt', 'pausedAtLast', 'pauses', 'actual', 'plannedMin', 'planId', 'bodyweight', 'unavailable', 'shortfall', 'rest', 'cur']) delete plan[k];
   return recalc(refreshWarmup(plan));
 }
 
-export function mutateActive(fn, immediate = true) { store.update(st => { if (st.active) fn(st.active, st); }, { immediate }); }
+export function mutateActive(fn, immediate = true) { if (!S().active) return; store.update(st => { if (st.active) fn(st.active, st); }, { immediate }); }
 
 export function completeSet(itemUid, idx, vals = {}) {
   let restInfo = null;
   mutateActive(a => {
     const it = a.exercises.find(i => i.uid === itemUid); if (!it) return;
-    const set = it.sets[idx]; if (!set) return;
+    const set = it.sets[idx]; if (!set || set.done) return; // a second tap on the same set changes nothing
+    if (a.pausedAt) resume(a);
     const e = getExercise(it.exId, S().customExercises);
     Object.assign(set, vals); delete set.typed;
     if (set.reps === '' || set.reps == null) set.reps = set.targetReps;
     const now = Date.now();
     set.done = true; set.completedAt = now;
     set.duration = Math.round(setWorkSec(set, e));
-    if (a.lastDoneAt && now - a.lastDoneAt < 15 * 60000) set.restTaken = Math.max(0, Math.round((now - a.lastDoneAt) / 1000 - set.duration));
-    a.lastDoneAt = now; a.pausedAtLast = a.pausedMs || 0;
+    // Time since the previous set, without pauses and without this set itself. A long gap is not rest.
+    const gap = a.lastDoneAt ? now - a.lastDoneAt - pausedSince(a, a.lastDoneAt) : 0;
+    if (a.lastDoneAt && gap < 15 * 60000) set.restTaken = Math.max(0, Math.round(gap / 1000 - set.duration));
+    a.lastDoneAt = now;
     // Supersets: go to partner without rest if it still has sets; rest after the pair.
     const partner = it.supersetId ? a.exercises.find(o => o !== it && o.supersetId === it.supersetId && !o.skipped) : null;
     const partnerPending = partner && partner.sets.some(s => !s.done && s.type !== 'warmup');
@@ -145,7 +150,8 @@ export function undoLastSet() {
     let best = null;
     for (const it of a.exercises) it.sets.forEach((s, i) => { if (s.done && (!best || s.completedAt > best.s.completedAt)) best = { it, s, i }; });
     if (!best) return;
-    best.s.done = false; delete best.s.completedAt; delete best.s.restTaken;
+    best.s.done = false; delete best.s.completedAt; delete best.s.restTaken; delete best.s.duration;
+    if (best.it.skipped && !best.it.cutAll) best.it.skipped = false;
     a.cur = a.exercises.indexOf(best.it); a.rest = null;
     const prev = a.exercises.flatMap(i => i.sets).filter(s => s.done).sort((x, y) => y.completedAt - x.completedAt)[0];
     a.lastDoneAt = prev?.completedAt || null;
@@ -153,26 +159,49 @@ export function undoLastSet() {
   });
   return undone;
 }
-export function togglePause() {
-  mutateActive(a => {
-    const now = Date.now();
-    if (a.pausedAt) { a.pausedMs += now - a.pausedAt; if (a.rest) a.rest.endsAt += now - a.pausedAt; a.pausedAt = null; }
-    else a.pausedAt = now;
-  });
+// Paused time after a moment, from the logged pauses.
+const pausedSince = (a, t) => (a.pauses || []).reduce((n, [from, to]) => n + Math.max(0, to - Math.max(from, t)), 0);
+function resume(a, now = Date.now()) {
+  const ms = Math.max(0, now - a.pausedAt); a.pausedMs = (a.pausedMs || 0) + ms;
+  (a.pauses ||= []).push([a.pausedAt, now]); if (a.rest) a.rest.endsAt += ms; a.pausedAt = null;
 }
-export function elapsedMs(a, now = Date.now()) { return Math.max(0, (a.pausedAt || now) - a.startedAt - (a.pausedMs || 0)); }
+export function togglePause() { mutateActive(a => { if (a.pausedAt) resume(a); else a.pausedAt = Date.now(); }); }
+export const elapsedMs = activeMs;
+export const remainingSec = a => pendingSec(a, S().customExercises);
 
-export function remainingSec(a) {
-  const custom = S().customExercises;
-  const pending = { ...a, exercises: a.exercises.map(it => ({ ...it, sets: it.sets.filter(s => !s.done) })).filter(it => it.sets.length && !it.skipped), warmup: { minutes: 0 } };
-  return estimatePlan(pending, custom).totalMin * 60;
+// Warm-up and cooldown as really done, in minutes: 0 = skipped, null = not said.
+export function setActual(kind, minutes) { mutateActive(a => { (a.actual ||= {})[kind] = minutes == null || isNaN(minutes) ? null : Math.max(0, Math.min(120, +minutes)); }); }
+
+// "I have X minutes left": only sets that are not done yet can change.
+let beforeFit = null;
+export function timeLeft(minutes) {
+  const a = S().active; if (!a) return null;
+  beforeFit = { id: a.id, last: a.lastDoneAt, copy: deepClone(a) };
+  let rep; mutateActive(x => { rep = fitRemaining(x, minutes, planCtx(x)); recalc(x); });
+  return rep;
+}
+export function undoTimeLeft() {
+  const a = S().active, b = beforeFit; beforeFit = null;
+  if (!a || !b || b.id !== a.id || b.last !== a.lastDoneAt) return false; // sets were logged since, so leave everything as it is
+  mutateActive(x => { x.exercises = b.copy.exercises; x.cur = b.copy.cur; x.minutes = b.copy.minutes; x.cooldownOn = b.copy.cooldownOn; }); return true;
+}
+
+// Equipment that is missing for this workout only.
+export function markUnavailable(plan, exId) { const e = getExercise(exId, S().customExercises); if (e) plan.unavailable = [...new Set([...(plan.unavailable || []), ...keyEquipment(e)])]; }
+export function usesUnavailable(plan) {
+  const no = new Set(plan?.unavailable || []); if (!no.size) return [];
+  return plan.exercises.filter(i => isOpen(i) && getExercise(i.exId, S().customExercises)?.equip.some(g => g.every(o => no.has(o))));
+}
+export function swapUnavailable(plan) {
+  let n = 0; for (const it of usesUnavailable(plan)) { const alt = alternatives(it.exId, 'equipment', planCtx(plan))[0]; if (alt) { replaceInPlan(plan, it.uid, alt.ex.id, planCtx(plan)); n++; } }
+  return n;
 }
 
 export function replaceActive(itemUid, newExId, remember, reason) {
   mutateActive(a => {
     const old = a.exercises.find(i => i.uid === itemUid);
     replaceInPlan(a, itemUid, newExId, planCtx(a));
-    a.cur = a.exercises.findIndex(i => i.exId === newExId);
+    a.cur = Math.max(0, a.exercises.findIndex(i => i.exId === newExId && isOpen(i)));
     if (remember && old) rememberPref(old.exId, newExId, reason);
   });
 }
@@ -188,19 +217,21 @@ export function rememberPref(fromId, toId, reason) {
 export const doneCount = a => a.exercises.reduce((n, i) => n + i.sets.filter(s => s.done).length, 0);
 export const IDLE_MS = 45 * 60000;
 // If the workout was left open long after the last set, the real end is about a minute after that set.
-export function likelyEnd(a, now = Date.now()) { return a.lastDoneAt && now - a.lastDoneAt > IDLE_MS ? a.lastDoneAt + 60000 : null; }
+export function likelyEnd(a, now = Date.now()) { return a?.lastDoneAt && (a.pausedAt || now) - a.lastDoneAt > IDLE_MS ? a.lastDoneAt + 60000 : null; }
 export function finish(extra = {}, endAt = null) {
-  const s = S(); if (!s.active || !doneCount(s.active)) return null;
-  const a = deepClone(s.active);
-  const now = endAt || Date.now();
-  if (endAt) a.pausedMs = a.pausedAtLast ?? a.pausedMs;
-  else if (a.pausedAt) a.pausedMs += now - a.pausedAt;
-  a.pausedAt = null; a.endedAt = now; a.rest = null;
-  Object.assign(a, extra); delete a.protect;
-  a.exercises = a.exercises.filter(it => it.sets.some(x => x.done) || !it.skipped);
+  const s = S(); if (!s.active || !doneCount(s.active)) return null; // also what a second tap on Finish gets
+  const a = deepClone(s.active), now = Date.now();
+  if (endAt) { // it was left open: end after the last set, plus the cooldown the person says they did
+    endAt = Math.min(now, endAt + (+(extra.actual ?? a.actual)?.cooldown || 0) * 60000);
+    a.pausedMs = a.pauses ? Math.max(0, (a.pausedMs || 0) - pausedSince(a, endAt)) : a.pausedAtLast ?? a.pausedMs ?? 0; delete a.pausedAtLast;
+  } else if (a.pausedAt) resume(a, now);
+  a.pausedAt = null; a.endedAt = Math.max(a.startedAt, endAt || now); a.rest = null;
+  a.exercises.forEach(it => it.sets.forEach(x => { delete x.typed; }));
+  Object.assign(a, extra); delete a.protect; delete a.unavailable; delete a.shortfall;
+  a.bodyweight = s.profile.weight;
   a.summary = buildSummary(a, s.history);
   store.update(st => {
-    st.history.push(a);
+    if (!st.history.some(h => h.id === a.id)) st.history.push(a);
     st.active = null;
     st.lastSummaryId = a.id;
     if (st.weekPlan) syncWeek(st.weekPlan, st.history, localDate(), st.customExercises);
@@ -209,16 +240,30 @@ export function finish(extra = {}, endAt = null) {
 }
 export function discardActive() { store.update(st => { st.active = null; }, { immediate: true }); }
 
+// Body weight at the time: saved with the workout since 1.6, else the closest earlier entry in the weight log.
+export function weightAt(sess) {
+  if (sess.bodyweight) return sess.bodyweight;
+  const day = localDate(new Date(sess.endedAt || Date.now())), log = S().bodyweightLog.filter(b => b.kg).sort((a, b) => a.date < b.date ? -1 : 1);
+  return (log.filter(b => b.date <= day).pop() || log[0])?.kg || S().profile.weight;
+}
+export function calories(sess, x = {}) {
+  const s = S(); return estimateSession(sess, { weightKg: weightAt(sess), custom: s.customExercises, intensity: s.profile.intensity, profile: s.profile, history: x.strength ? null : s.history, ...x });
+}
+const SUMMARY = 2; // raise when the maths behind a summary changes; older ones are then worked out again from the logged sets
+export function summaryOf(h) {
+  if (h.summary?.v !== SUMMARY) h.summary = buildSummary(h, S().history.filter(x => x.id !== h.id && x.endedAt < h.endedAt));
+  return h.summary;
+}
 export function buildSummary(sess, historyBefore) {
   const s = S();
-  const bw = s.profile.weight;
+  const bw = weightAt(sess);
   const custom = s.customExercises;
   const stats = sessionStats(sess, custom, bw);
-  const cal = estimateSession(sess, { weightKg: bw, custom, intensity: s.profile.intensity, avgHR: sess.wearable?.avgHR, age: s.profile.age, gender: s.profile.gender, wearableKcal: sess.wearable?.kcal });
+  const cal = calories(sess, { history: historyBefore });
   const prs = detectPRs(sess, historyBefore, custom, bw);
   const cmp = compareWithPrevious(sess, historyBefore, custom, bw);
   const all = historyBefore.concat([sess]);
-  const rec = recoveryMap(all, { custom });
+  const rec = recoveryMap(all, { custom, now: sess.endedAt });
   const improved = [], declined = [];
   for (const c of cmp) {
     if (c.prev == null) continue;
@@ -228,12 +273,12 @@ export function buildSummary(sess, historyBefore) {
     if ((c.delta ?? 0) > 0.03 || curE > prevE * 1.01) improved.push(c.name);
     else if ((c.delta ?? 0) < -0.1 && (assisted || curE < prevE * 0.97)) declined.push(c.name);
   }
-  const next = sess.exercises.filter(it => it.sets.some(x => x.done && x.type !== 'warmup')).map(it => {
+  const next = sess.exercises.filter((it, i, l) => workingSets(it).length && l.findIndex(o => o.exId === it.exId && workingSets(o).length) === i).map(it => {
     const e = getExercise(it.exId, custom); if (!e) return null;
-    const r = recommend(e, it.repMin, it.repMax, all, s.profile);
+    const r = recommend(e, it.repMin, it.repMax, all, s.profile, { now: sess.endedAt });
     return { name: e.name, action: r.action, weight: r.weight, suggested: r.suggestedWeight, reason: r.reason };
   }).filter(Boolean);
-  const wk = weeklySets(all, custom);
+  const wk = weeklySets(all, custom, sess.endedAt);
   const volRecs = [];
   for (const m of sess.muscles || []) {
     const n = Math.round(wk[m] || 0);
@@ -241,19 +286,24 @@ export function buildSummary(sess, historyBefore) {
     if (n < 8) volRecs.push({ m, n, msg: 'below' });
     else if (n > 20) volRecs.push({ m, n, msg: 'above' });
   }
-  const nextWorkout = justPlan({ profile: s.profile, history: all, custom, recoveryInputs: s.recoveryInputs, weekPlan: s.weekPlan });
+  const nextWorkout = justPlan({ profile: s.profile, history: all, custom, recoveryInputs: s.recoveryInputs, weekPlan: s.weekPlan, now: sess.endedAt });
   const avgInt = cal.intensity;
-  return { stats, calories: cal, prs, compare: cmp, improved, declined, next, volRecs, nextWorkout: { name: nextWorkout.name, why: nextWorkout.why, category: nextWorkout.category }, recovery: rec, avgIntensity: avgInt };
+  return { v: SUMMARY, stats, calories: cal, prs, compare: cmp, improved, declined, next, volRecs, nextWorkout: { name: nextWorkout.name, why: nextWorkout.why, category: nextWorkout.category }, recovery: rec, avgIntensity: avgInt };
 }
 function bestE1rm(sess, exId) { return Math.max(0, ...sess.exercises.filter(i => i.exId === exId).flatMap(i => i.sets.filter(s => s.done && s.type !== 'warmup')).map(s => e1rm(s.weight, s.reps))); }
 function bestE1rmHist(exId, hist) { const h = exerciseHistory(exId, hist)[0]; return h ? Math.max(0, ...h.sets.map(s => e1rm(s.weight, s.reps))) : 0; }
 
-// Editing a past workout recalculates its stored summary; dashboards always recompute from raw sets.
+// A change in the past can change records and comparisons after it, so later summaries are worked out again when opened.
+const staleAfter = (st, t) => { st.history = st.history.map(h => { if (h.endedAt < t || !h.summary) return h; const { summary, ...rest } = h; return rest; }); };
 export function saveEditedHistory(sess) {
   store.update(st => {
     const i = st.history.findIndex(h => h.id === sess.id); if (i < 0) return;
-    const before = st.history.filter(h => h.id !== sess.id && h.endedAt < sess.endedAt);
-    st.history[i] = sess;
-    sess.summary = buildSummary(sess, before);
-  });
+    sess.exercises.forEach(it => { const e = getExercise(it.exId, st.customExercises); it.sets.forEach(x => { if (e && x.done) x.duration = Math.round(setWorkSec(x, e)); }); });
+    staleAfter(st, Math.min(st.history[i].endedAt, sess.endedAt));
+    delete sess.summary; st.history[i] = sess;
+    summaryOf(sess);
+  }, { immediate: true });
+}
+export function deleteHistory(id) {
+  store.update(st => { const h = st.history.find(x => x.id === id); if (!h) return; st.history = st.history.filter(x => x.id !== id); staleAfter(st, h.endedAt); if (st.lastSummaryId === id) st.lastSummaryId = null; }, { immediate: true });
 }

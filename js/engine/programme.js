@@ -3,7 +3,7 @@ import { PROGRAMME } from '../data/programme.js';
 import { getExercise, canDo } from '../data/exercises.js';
 import { CATEGORIES, STAPLES, eligible, fam, alternatives, buildItem, estimatePlan, gymEquipSet, limitedIds, mkSet, prescription, rampSets, warmupFor, cooldownFor } from './generator.js';
 import { softLimited } from './limits.js';
-import { recommend } from './progression.js';
+import { recommend, targetFor } from './progression.js';
 import { startOfWeek, uid, DAY_MS } from './util.js';
 
 const doneProg = history => history.filter(h => h.endedAt && PROGRAMME.days[h.prog]).sort((a, b) => a.endedAt - b.endedAt);
@@ -73,10 +73,10 @@ export function buildProgrammePlan(day, version, ctx) {
     const it = buildItem(e, profile, history, false, ['Part of your Upper/Lower programme'], e.primary[0]);
     // A swap may be a different kind of exercise (e.g. timed), so only keep the rep range when units match.
     if (spec.repMin && (e.load === 'time') === (orig.load === 'time') && e.load !== 'cardio') { it.repMin = spec.repMin; it.repMax = spec.repMax; }
-    it.rest = spec.rest;
-    it.rec = recommend(e, it.repMin, it.repMax, history, profile);
+    it.rest = it.restBase = spec.rest;
+    it.rec = recommend(e, it.repMin, it.repMax, history, profile, { now });
     const n = easy ? Math.min(2, spec.sets) : spec.sets;
-    it.sets = Array.from({ length: n }, (_, k) => mkSet(k + 1, it.rec.weight, it.rec.targetReps || it.repMax));
+    it.sets = Array.from({ length: n }, (_, k) => mkSet(k + 1, it.rec.weight, targetFor(it.rec, k, it.repMax)));
     if (spec.ss) { groups[spec.ss] = groups[spec.ss] || []; groups[spec.ss].push(it); }
     exercises.push(it);
   }

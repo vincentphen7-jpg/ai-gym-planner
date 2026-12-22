@@ -7,12 +7,14 @@ import { renderGenerator, renderPlan, renderWeek, renderTemplates, renderProgram
 import { renderLibrary } from './ui/library.js';
 import { renderReview } from './ui/review.js';
 import { syncWeekPlan } from './workflow.js';
+import './ui/start.js';
 import { renderActive, renderRest, tick, tickRest } from './ui/active.js';
 import { renderSummary } from './ui/summary.js';
 import { renderProgress } from './ui/progress.js';
 import { renderCoach, scrollEnd } from './ui/coach.js';
 import { renderProfile } from './ui/profile.js';
 import { localDate } from './engine/util.js';
+import { downloadText } from './ui/common.js';
 
 const VIEWS = {
   home: renderHome, workout: renderGenerator, plan: renderPlan, week: renderWeek, library: renderLibrary, templates: renderTemplates,
@@ -39,6 +41,7 @@ function render() {
   main.dataset.route = route;
   document.body.dataset.route = route;
   renderNav(); renderRest();
+  window.__booted = true;
   window.scrollTo(0, y);
   if (focusId && same) { const el = document.getElementById(focusId); if (el && el.tagName === 'INPUT' && el.type === 'search') { el.focus(); const v = el.value; el.value = ''; el.value = v; } }
   if (route === 'coach' && !same) scrollEnd();
@@ -58,28 +61,76 @@ export function applyTheme() {
   try { localStorage.setItem('gymplanner.theme', [document.documentElement.dataset.theme, t === 'amoled' ? '1' : ''].join()); } catch {} // read by index.html before the first paint
 }
 
-on('reloadApp', () => { store.save(true); location.reload(); });
+// ---- app updates ----
+// A new version waits in the background. It is offered when no workout is running and only starts after a tap.
+let waiting = null, reloading = false;
+export const updateReady = () => !!waiting;
+const offer = () => { if (waiting && !S().active) toast(T('A new version is ready'), { a: 'reloadApp', label: T('Update') }); };
+function found(w) { waiting = w; offer(); if (route === 'home' || route === 'profile') render(); }
+on('reloadApp', () => {
+  if (S().active) { toast(T('Finish your workout first. The update waits.')); return; }
+  store.flush(); reloading = true;
+  if (waiting?.state === 'installed') { waiting.postMessage('update'); setTimeout(() => location.reload(), 4000); } else location.reload();
+});
+function watchUpdates() {
+  const sw = navigator.serviceWorker, had = !!sw.controller; // not on the very first visit
+  sw.addEventListener('controllerchange', () => {
+    if (reloading) { location.reload(); return; }
+    if (had) found({}); // another window updated; this one keeps running until its own tap
+  });
+  let checked = Date.now();
+  sw.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+    const track = w => w?.addEventListener('statechange', () => { if (w.state === 'installed' && sw.controller) found(w); });
+    if (reg.waiting && sw.controller) found(reg.waiting);
+    track(reg.installing); reg.addEventListener('updatefound', () => track(reg.installing));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - checked > 6 * 36e5) { checked = Date.now(); reg.update().catch(() => {}); } });
+  }).catch(() => {});
+}
+
+// ---- saving problems and recovered data ----
+let failT = null;
+function showHealth() {
+  const h = store.getHealth(); clearTimeout(failT);
+  const paint = () => {
+    const f = store.getHealth(); let el = $('#health'); const n = f.notices;
+    if (!f.failing && !n.length) { el?.remove(); return; }
+    if (!el) { el = document.createElement('section'); el.id = 'health'; el.setAttribute('role', 'alert'); $('#main').before(el); }
+    const what = { history: 'workouts', active: 'the running workout', templates: 'templates', gyms: 'gyms', customExercises: 'custom exercises' };
+    const line = x => x.k === 'recovered' ? T('Your data could not be read from the normal place, so it was restored from the safety copy: {0} workouts.', x.n)
+      : x.k === 'damaged' ? T('Saved data on this device was damaged and could not be read. The original was kept.')
+      : x.k === 'locked' ? T('Your workouts are stored safely, but cannot be read right now. Close the app and open it again. New workouts are kept.')
+      : T('Some saved entries were damaged and left out ({0}). The original was kept.', x.list.map(i => `${i.n} ${T(what[i.k] || 'other')}`).join(', '));
+    el.innerHTML = f.failing ? `<b>⚠ ${T('Saving failed')}</b><p>${T('Your latest changes are only in memory and are lost when you close the app. Export a backup now, or free some space on this device.')}</p><div class="row wrap"><button class="btn small" data-a="expJson">${T('Export JSON')}</button><button class="btn small ghost" data-a="saveRetry">${T('Try again')}</button></div>`
+      : `${n.map(x => `<p>${line(x)}</p>`).join('')}<div class="row wrap">${n.some(x => x.k === 'damaged' || x.k === 'entries') ? `<button class="btn small" data-a="expDamaged">${T('Download the original')}</button>` : ''}<button class="btn small ghost" data-a="healthOk">OK</button></div>`;
+  };
+  if (h.failing) failT = setTimeout(paint, 1200); else paint();
+}
+on('saveRetry', async () => { store.save(true); await store.mirror(); const bad = store.getHealth().failing; if (!bad) showHealth(); toast(T(bad ? 'Saving failed' : 'Saved')); });
+on('expDamaged', () => downloadText(`gym-damaged-${localDate()}.json`, store.damagedText() || '', 'application/json'));
+on('healthOk', () => store.dismissNotices());
 let deferredInstall = null;
 export function installPrompt() { return deferredInstall; }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
-import('./ui/common.js').then(({ on }) => on('install', async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; render(); }));
+on('install', async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; render(); });
 
-function boot() {
+async function boot() {
   store.load();
+  store.onHealth(showHealth);
+  await store.ready();
   setLang(S().settings.lang);
   applyTheme();
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
   bindGlobal(); syncWeekPlan();
   window.addEventListener('hashchange', () => { closeModal(); render(); });
   window.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-  render();
+  render(); showHealth();
+  store.subscribe((_, from) => { if (from !== 'other') return; setLang(S().settings.lang); applyTheme(); render(); }); // changed in another window
+  setTimeout(() => store.checkCopy(), 800);
   setInterval(() => { tickRest(); if (route === 'active') tick(); }, 1000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) return; tickRest(); const d = localDate(); if (d !== lastDay) { lastDay = d; syncWeekPlan(); } if (route === 'active' || route === 'home') render(); });
   // Offline support: service worker (ignored where not allowed, e.g. sandboxed previews).
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    const had = !!navigator.serviceWorker.controller; // not on the very first visit
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast(T('A new version is ready'), { a: 'reloadApp', label: T('Update') }); });
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    watchUpdates();
     // Movement pictures (about 2.5 MB) are saved for offline use after the app itself is ready.
     if (!navigator.connection?.saveData) navigator.serviceWorker.ready.then(r => import('./data/media.js').then(m => r.active?.postMessage({ media: m.ARTS.map(m.mediaFile) }))).catch(() => {});
   }

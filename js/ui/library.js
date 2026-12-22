@@ -7,6 +7,7 @@ import { exerciseRecords } from '../engine/progression.js';
 import { exerciseDiagram } from './bodymap.js';
 import { thumb, movement } from './demo.js';
 import { uid } from '../engine/util.js';
+import { progressCard } from './exercise.js';
 import { go } from '../app.js';
 import { tabs } from './workout.js';
 import * as wf from '../workflow.js';
@@ -57,7 +58,8 @@ export function openExercise(id) {
     ${limitedIds(s.profile, s.customExercises).has(id) ? `<p class="note warnnote">⚠ ${T('Not advised with your limitation')}. ${T('The app never picks it for you.')}</p>` : ''}
     <label class="setup"><span>📌 ${T('Machine setup')}</span><input value="${esc(s.exNotes[id] || '')}" placeholder="${T('e.g. seat 4, handles 2')}" maxlength="120" data-c="exSetup" data-id="${id}"></label>
     <dl class="facts"><dt>${T('Primary')}</dt><dd>${e.primary.map(ML).join(', ')}</dd><dt>${T('Secondary')}</dt><dd>${e.secondary.map(ML).join(', ') || '–'}</dd><dt>${T('Equipment')}</dt><dd>${esc(e.equip.map(g => g.map(x => EQUIP_LABEL[x] || x).join(` ${T('or')} `)).join(' + '))}</dd>
-    ${rec?.maxWeight ? `<dt>${T('Best')}</dt><dd>${rec.maxWeight.value} kg × ${rec.maxWeight.reps}${rec.maxE1rm ? ` · e1RM ${Math.round(rec.maxE1rm.value)} kg` : ''}</dd>` : ''}</dl>
+    </dl>
+    ${rec?.maxReps ? `<h3>${T('Your progress')}</h3>${progressCard(id)}` : ''}
     <h3>${T('Instructions')}</h3><ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
     <h3>${T('Muscles worked')}</h3><div class="demo">${exerciseDiagram(e, [T('Front'), T('Back')])}<p class="mute small">${T('Bright = primary, soft = secondary.')}</p></div>
     <h3>${T('Breathing')}</h3><p>${esc(d.breathing)}</p>
