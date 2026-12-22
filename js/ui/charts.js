@@ -19,7 +19,7 @@ export function barChart(data, { unit = '', empty = T('No data in this period') 
   const bars = data.map((d, i) => {
     const h = (H - PT - PB) * (d.value / max), x = PL + i * bw + bw * 0.15, y = H - PB - h;
     const tip = d.tip || `${d.label}: ${short(d.value)} ${unit}`;
-    return `<rect x="${x}" y="${y}" width="${bw * 0.7}" height="${Math.max(h, d.value ? 1 : 0)}" rx="2" class="bar" data-tip="${esc(tip)}"/>`
+    return `<rect x="${x}" y="${y}" width="${bw * 0.7}" height="${Math.max(h, d.value ? 1 : 0)}" rx="${Math.min(9, bw * 0.24).toFixed(1)}" class="bar" data-tip="${esc(tip)}"/>`
       + (i % k === 0 ? `<text x="${x + bw * 0.35}" y="${H - 8}" text-anchor="middle" class="ax">${esc(d.label)}</text>` : '');
   }).join('');
   return `<div class="chart"><svg viewBox="0 0 ${W} ${H}">${axis(max)}${bars}</svg><div class="tip">&nbsp;</div></div>`;

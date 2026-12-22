@@ -45,7 +45,7 @@ export function renderProfile() {
   <section class="card"><h3>${T('Settings')}</h3><div class="form grid2">
     <label>${T('Language')}<select data-c="set" data-k="lang"><option value="en" ${st.lang === 'en' ? 'selected' : ''}>English</option><option value="id" ${st.lang === 'id' ? 'selected' : ''}>Bahasa Indonesia</option></select></label>
     <label>${T('Units')}<select data-c="set" data-k="units"><option value="kg" ${st.units === 'kg' ? 'selected' : ''}>kg</option><option value="lb" ${st.units === 'lb' ? 'selected' : ''}>lb</option></select></label>
-    <label>${T('Theme')}<select data-c="set" data-k="theme">${[['dark', 'Dark'], ['amoled', 'AMOLED black'], ['light', 'Light'], ['system', 'System']].map(([v, l]) => `<option value="${v}" ${st.theme === v ? 'selected' : ''}>${T(l)}</option>`).join('')}</select></label>
+    <label>${T('Theme')}<select data-c="set" data-k="theme">${[['light', 'Light'], ['dark', 'Dark'], ['amoled', 'AMOLED black'], ['system', 'System']].map(([v, l]) => `<option value="${v}" ${st.theme === v ? 'selected' : ''}>${T(l)}</option>`).join('')}</select></label>
     <label>${T('Default rest (s, blank = auto)')}<input type="number" step="15" inputmode="numeric" value="${p.defaultRest || ''}" data-c="pf" data-k="defaultRest" data-n="1"></label>
     <label>${T('Weight buttons')} (${u})<input value="${st.steps.join(', ')}" data-c="setSteps"></label></div>
     <label class="switch"><input type="checkbox" data-c="setB" data-k="sound" ${st.sound ? 'checked' : ''}> ${T('Sound')}</label>
@@ -66,7 +66,7 @@ export function renderProfile() {
     <label class="form">${T('Backup reminder')}<select data-c="setBackup">${[[7, T('Every {0} days', 7)], [14, T('Every {0} days', 14)], [30, T('Every {0} days', 30)], [0, T('Off')]].map(([v, l]) => `<option value="${v}" ${+st.backupDays === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <button class="btn small danger" data-a="resetAsk">${T('Reset all data')}</button>
     <p class="mute small">${store.storageOk ? T('Saved locally on this device.') : '⚠ ' + T('Storage is unavailable here, so data lasts only until you close this page. Use Export JSON.')}</p></section>
-  <p class="mute small center">AI Gym Planner · v1.4 · ${T('Calories and recovery are estimates, not medical measurements.')}<br>${T('Movement pictures')}: <a href="media/CREDITS.md" target="_blank" rel="noopener">Everkinetic, Bryl Lim, GymMane, Alex Mollard</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>`;
+  <p class="mute small center">AI Gym Planner · v1.5 · ${T('Calories and recovery are estimates, not medical measurements.')}<br>${T('Movement pictures')}: <a href="media/CREDITS.md" target="_blank" rel="noopener">Everkinetic, Bryl Lim, GymMane, Alex Mollard</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>`;
 }
 
 // Limitations: choose body parts, then how strict to be for each. Every generated plan follows this.

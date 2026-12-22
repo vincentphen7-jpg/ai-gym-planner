@@ -39,12 +39,12 @@ export function renderGenerator() {
   <p class="lbl">${T('How long do you have?')}</p>
   ${chips([...DURATIONS.map(d => [d, d + ' ' + T('min')]), ['custom', T('Custom')]], { name: 'minutes', selected: gen.minutes === 'custom' ? 'custom' : minutes, action: 'genPick' })}
   ${gen.minutes === 'custom' ? `<label class="inline">${T('Minutes')} <input type="number" id="customMin" inputmode="numeric" min="10" max="240" value="${esc(gen.custom || 50)}" data-c="customMin"></label>` : ''}
-  <button class="btn big full lime-outline" data-a="justPlan">⚡ ${T('Just plan my workout')}</button>
+  <button class="btn big full outline" data-a="justPlan">⚡ ${T('Just plan my workout')}</button>
   <p class="lbl">${T('What to train')}</p>
   ${chips(QUICK_CATS.filter(c => c !== 'ai').concat(['custom']).map(c => [c, T(CATEGORIES[c].name)]), { name: 'category', selected: gen.category, action: 'genPick' })}
   <p class="lbl">${T('Muscles')} <span class="mute small">(${T('Custom')})</span></p>
   ${chips(MUSCLES.map(m => [m, ML(m)]), { name: 'muscles', selected: gen.muscles, multi: true, action: 'genMuscle' })}
-  <div class="tapmap">${bodyMap({ fill: m => sel.has(m) ? 'var(--lime)' : STATUS_COLORS[rec[m].status], sel, interactive: true, labels: [T('Front'), T('Back')] })}</div>
+  <div class="tapmap">${bodyMap({ fill: m => sel.has(m) ? 'var(--accent)' : STATUS_COLORS[rec[m].status], sel, interactive: true, labels: [T('Front'), T('Back')] })}</div>
   ${legend()}
   <p class="lbl">${T('Avoid')}</p>
   ${chips([['barbell', 'Barbell'], ['machines', 'Machines'], ['cable', 'Cables'], ['dumbbells', 'Dumbbells']].map(([v, l]) => [v, T(l)]), { name: 'avoid', selected: gen.avoid, multi: true, action: 'genAvoid' })}

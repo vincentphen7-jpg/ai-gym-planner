@@ -2,6 +2,7 @@
 // Missing entries fall back to English, so new features never break.
 const ID = {
   'Home': 'Beranda', 'Workout': 'Latihan', 'Progress': 'Progres', 'AI Coach': 'AI Coach', 'Profile': 'Profil',
+  'How to do it': 'Lihat cara', 'Bodyweight': 'Berat badan', 'Today, {0} min': 'Hari ini, {0} menit', 'See the plan': 'Lihat rencana', 'session': 'sesi', 'sessions': 'sesi', 'Ready, estimated': 'Siap, estimasi', 'Rest first': 'Istirahat dulu', 'Your best lift': 'Angkatan terbaikmu', 'Shows up after your first workout': 'Muncul setelah latihan pertamamu', 'Ask the coach': 'Tanya Coach', 'How many sets for chest?': 'Berapa set untuk dada?', 'Exercise {0} of {1}': 'Gerakan {0} dari {1}', 'Set {0} of {1}': 'Set {0} dari {1}', 'All sets done': 'Semua set selesai', 'Set done': 'Set selesai', 'Next exercise': 'Gerakan berikutnya', 'seconds': 'detik', 'Effort, set type and small steps': 'Usaha, tipe set, dan langkah kecil', 'Rest after this': 'Istirahat nanti', '{0} up {1}': '{0} naik {1}', 'sessions this week': 'sesi minggu ini', 'new records this week': 'rekor baru minggu ini', 'Sets per muscle this week': 'Set per otot minggu ini', 'Band': 'Resistance band',
   'Good morning': 'Selamat pagi', 'Good afternoon': 'Selamat siang', 'Good evening': 'Selamat malam',
   "Today's recommendation": 'Rekomendasi hari ini', 'Start workout': 'Mulai latihan', 'Start': 'Mulai', 'Generate': 'Buat', 'Generate workout': 'Buat workout',
   'Quick workout': 'Workout cepat', 'How long do you have?': 'Berapa lama waktumu?', 'What to train': 'Apa yang dilatih', 'Muscles': 'Otot',

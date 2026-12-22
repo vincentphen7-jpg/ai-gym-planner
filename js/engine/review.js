@@ -53,3 +53,18 @@ export function weekReview({ history, custom = [], profile, weekStart, today = l
   }
   return { weekStart, end, over, count: cur.length, target: sessionsTarget, minutes: mins(cur), volume: vol(cur), prevVolume: prev.length ? vol(prev) : null, prevCount: prev.length, groups, improved, declined, focus };
 }
+
+// The lift with the biggest relative gain over its last few sessions, for the headline tiles.
+export function topLift(history, custom = [], now = Date.now()) {
+  const done = history.filter(h => h.endedAt), ids = new Set(done.filter(h => now - h.endedAt < 60 * 86400000).flatMap(h => h.exercises.map(i => i.exId)));
+  let out = null;
+  for (const id of ids) {
+    const e = getExercise(id, custom); if (!e || ['abw', 'time', 'cardio', 'bw', 'band'].includes(e.load)) continue;
+    const points = exerciseHistory(id, done).slice(0, 5).reverse().map(x => ({ date: x.date, weight: Math.max(...x.sets.map(s => +s.weight || 0)) })).filter(x => x.weight > 0);
+    if (!points.length) continue;
+    const at = i => points.at(i)?.weight ?? points[0].weight, last = at(-1);
+    const l = { id, name: e.name, points, weight: last, gain: last - points[0].weight, step: last - at(-2), rel: last / points[0].weight, date: points.at(-1).date };
+    if (!out || l.rel > out.rel || (l.rel === out.rel && l.date > out.date)) out = l;
+  }
+  return out;
+}

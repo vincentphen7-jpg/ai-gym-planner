@@ -31,22 +31,21 @@ await test('programme', async () => {
   await shot('plan'); });
 await test('typing', async () => {
   await click('[data-a=startDraft]'); await shot('active');
-  const w = p.locator('.srow.current input').nth(0), r = p.locator('.srow.current input').nth(1);
+  const w = p.locator('.now input').nth(0), r = p.locator('.now input').nth(1);
   await w.fill('22.5'); await r.fill('9'); await click('[data-a=addSet]');
   const a = [await w.inputValue(), await r.inputValue()];
-  await click('.srow.current [data-a=stepW][data-v="5"]'); await click('[data-a=togglePlanEdit]'); await click('[data-a=togglePlanEdit]');
+  await click('[data-a=setMore]'); await click('.setmore [data-a=stepW][data-v="5"]'); await click('[data-a=togglePlanEdit]'); await click('[data-a=togglePlanEdit]');
   const c = await w.inputValue(); await p.reload(); await p.waitForTimeout(300);
   const d = [await w.inputValue(), await r.inputValue()];
   await click('[data-a=doneSet]'); const set = (await S()).active.exercises[0].sets[0];
   ok('Typed values survive Add set, +5 and a reload', a.join() === '22.5,9' && c === '27.5' && d.join() === '27.5,9' && set.weight === 27.5 && set.reps === 9 && !set.typed, { a, c, d, saved: [set.weight, set.reps] }); });
 await test('rest', async () => {
-  const box = await p.locator('#restbar').boundingBox(); await shot('active-rest');
-  ok('Rest timer is a small bar', box.height < 80, `${Math.round(box.height)} px high`);
-  await p.locator('.srow.current input').nth(1).fill('7');
-  await hash('progress'); ok('Rest bar stays on other tabs', await p.locator('#restbar').isVisible()); await shot('progress-rest');
+  await shot('active-rest'); ok('Rest timer runs inside the workout', /^\d:\d\d$/.test(await p.locator('#resttile #restLeft').textContent()) && !(await p.locator('#restbar').count()));
+  await p.locator('.now input').nth(1).fill('7');
+  await hash('progress'); const box = await p.locator('#restbar').boundingBox(); ok('Rest timer is a small bar on other tabs', box.height < 80, `${Math.round(box.height)} px high`); await shot('progress-rest');
   await click('[data-a=restAdj][data-v="-15"]'); await tick(180000);
   ok('Alerts on another tab when rest ends', !(await S()).active.rest && (await p.locator('#restbar').count()) === 0 && (await p.locator('#toast').textContent()).includes('Rest is over'));
-  await hash('active'); ok('Typing kept while the timer ran out', await p.locator('.srow.current input').nth(1).inputValue() === '7'); });
+  await hash('active'); ok('Typing kept while the timer ran out', await p.locator('.now input').nth(1).inputValue() === '7'); });
 await test('notes', async () => {
   await p.fill('[data-c=exSetup]', 'seat 4'); await p.locator('[data-c=exSetup]').blur();
   await click('[data-a=plates]'); await p.fill('#plTotal', '40'); await shot('warmup'); await click('.x'); });

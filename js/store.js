@@ -16,7 +16,7 @@ export function defaultState() {
       injuries: [], limitLevel: {}, injuryNote: '', setup: false, preferred: [], disliked: [],
       sessionMin: 45, activeGymId: main.id, defaultRest: null,
     },
-    settings: { lang: 'en', units: 'kg', theme: 'dark', sound: true, vibrate: true, steps: [-5, -2.5, -1, 1, 2.5, 5], autoRest: true, cooldown: null, backupDays: 14, bar: null, plates: null },
+    settings: { lang: 'en', units: 'kg', theme: 'light', look: 2, sound: true, vibrate: true, steps: [-5, -2.5, -1, 1, 2.5, 5], autoRest: true, cooldown: null, backupDays: 14, bar: null, plates: null },
     gyms: [
       main,
       { id: 'gym_office', name: 'Office Gym', equipment: ['dumbbells', 'adj_bench', 'cable', 'cardio', 'bands', 'pullup_bar', 'bodyweight'], custom: [] },
@@ -61,6 +61,8 @@ export function migrate(s) {
   out.profile = { ...d.profile, ...(s.profile ? { setup: true, ...s.profile } : {}) };
   if (!isObj(out.profile.limitLevel)) out.profile.limitLevel = {};
   out.settings = { ...d.settings, ...(s.settings || {}) };
+  // The 1.5 look is made for light. Dark was the old default, so move it once; it can be chosen again in Profile.
+  if (s.settings && s.settings.look !== 2) { out.settings.look = 2; if (s.settings.theme === 'dark') out.settings.theme = 'light'; }
   out.recoveryInputs = { ...d.recoveryInputs, ...(s.recoveryInputs || {}) };
   for (const k of ['gyms', 'history', 'templates', 'customExercises', 'bodyweightLog', 'chat', 'measurements']) if (!Array.isArray(out[k])) out[k] = d[k];
   out.exNotes = s.exNotes && typeof s.exNotes === 'object' ? s.exNotes : {};

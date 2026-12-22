@@ -1,7 +1,7 @@
 import * as store from '../store.js';
 import * as wf from '../workflow.js';
 import { T, ML } from '../i18n.js';
-import { esc, S, on, W, chips, dateLabel, toast } from './common.js';
+import { esc, S, on, W, wNum, chips, dateLabel, toast } from './common.js';
 import { bodyMap } from './bodymap.js';
 import { recoveryMap, STATUS_COLORS, suggestMuscles } from '../engine/recovery.js';
 import { justPlan, DURATIONS, CATEGORIES } from '../engine/generator.js';
@@ -10,6 +10,10 @@ import { fmtDur, startOfWeek, localDate, addDays } from '../engine/util.js';
 import { sessionName } from '../engine/weekly.js';
 import { PROGRAMME } from '../data/programme.js';
 import { nextProgrammeDay, programmeWeek } from '../engine/programme.js';
+import { mediaFor } from '../data/media.js';
+import { limitedIds } from '../engine/limits.js';
+import { topLift } from '../engine/review.js';
+import { tileArt } from './demo.js';
 import { go } from '../app.js';
 
 export const QUICK_CATS = ['ai', 'push', 'pull', 'legs', 'upper', 'lower', 'full', 'chest_tri', 'back_bi', 'shoulders_arms', 'cardio'];
@@ -17,6 +21,18 @@ let quick = { minutes: null, category: 'ai' };
 
 export function statusLabel(st) { return T({ ready: 'Ready', recent: 'Recently trained', fatigued: 'Potentially fatigued', high: 'High load', none: 'Not recently trained' }[st]); }
 export function legend() { return `<div class="legend">${Object.entries(STATUS_COLORS).map(([k, c]) => `<span><i style="background:${c}"></i>${statusLabel(k)}</span>`).join('')}</div>`; }
+
+const cap = x => x[0].toUpperCase() + x.slice(1);
+const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
+const BUBBLE = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>';
+const ring = f => `<svg class="ring" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="33"/>${f > 0 ? `<circle class="on" cx="40" cy="40" r="33" pathLength="100" stroke-dasharray="${Math.min(100, f * 100)} 100" transform="rotate(-90 40 40)"/>` : ''}</svg>`;
+// The drawing on the big tile: a typical exercise of that workout that the person can do.
+const HERO_ART = { push: ['db_bench', 'seated_db_press'], pull: ['lat_pulldown', 'seated_cable_row'], legs: ['leg_press', 'hip_thrust'], upper: ['seated_cable_row', 'db_bench'], lower: ['leg_press', 'hip_thrust'], full: ['leg_press', 'lat_pulldown'], chest_tri: ['db_bench', 'cable_pushdown'], back_bi: ['lat_pulldown', 'db_curl'], shoulders_arms: ['seated_db_press', 'db_curl'], chest_back: ['db_bench', 'lat_pulldown'], cardio: ['bike', 'rower'] };
+function heroExercise(jp) {
+  const out = limitedIds(S().profile, S().customExercises);
+  const ids = jp.prog ? PROGRAMME.days[jp.prog].short.map(i => i.id) : HERO_ART[jp.category] || HERO_ART.full;
+  return ids.find(id => !out.has(id) && mediaFor(id)) || '';
+}
 
 export function renderHome() {
   wf.syncWeekPlan();
@@ -30,21 +46,32 @@ export function renderHome() {
   const last = [...s.history].sort((a, b) => b.endedAt - a.endedAt)[0];
   const prs = allRecentPRs(s.history, s.customExercises, s.profile.weight, 4);
   const ready = suggestMuscles(rec);
+  const { count, target } = weekStats();
+  const lift = topLift(s.history, s.customExercises);
+  const sess = jp.prog ? PROGRAMME.days[jp.prog] : null;
   return `
-  <header class="top"><div><p class="mute">${esc([greet, s.profile.name].filter(Boolean).join(', '))}</p><h1>${esc(dateLabel(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' }))}</h1></div>
-    <button class="gym" data-a="pickGym">${esc(store.activeGym().name)} ▾</button></header>
+  <header class="top"><h1>${esc([greet, s.profile.name].filter(Boolean).join(', '))}</h1><span class="today">${esc(dateLabel(Date.now()))}</span></header>
   ${s.active ? `<section class="card resume"><div><b>${T('Unfinished workout')}</b><p class="mute">${esc(s.active.name)} · ${fmtDur(wf.elapsedMs(s.active) / 1000)}</p></div><button class="btn" data-a="goActive">${T('Resume workout')}</button></section>` : ''}
   ${due ? `<section class="card backup"><b>${T('Back up your workouts')}</b><p class="mute small">${due.never ? T('Your data is only on this device and has never been backed up.') : T('{0} new workouts since your last backup, {1} days ago.', due.fresh, due.days)}</p><div class="row"><button class="btn small" data-a="expJson">${T('Back up now')}</button><button class="btn small ghost" data-a="backupLater">${T('Remind me in 3 days')}</button></div></section>` : ''}
   ${s.profile.setup === false ? `<section class="card setupcard"><b>${T('Set up your profile')}</b><p class="mute small">${T('Add your weight, experience, goal and any limitations, so workouts fit you. Everything stays on this device.')}</p><div class="row"><a class="btn small" href="#profile">${T('Set up')}</a><button class="btn small ghost" data-a="setupDone">${T('Not now')}</button></div></section>` : ''}
-  <section class="card hero">
-    <p class="eyebrow">${jp.prog ? T('Your programme') + ' · ' + T('Week {0}', programmeWeek(s.history)) : T("Today's recommendation")}</p>
+  <section class="tile indigo hero">
+    ${tileArt(heroExercise(jp))}
+    <p>${sess ? `${T('Your programme')}, ${T('Week {0}', programmeWeek(s.history)).toLowerCase()}, 30 ${T('min')}` : T('Today, {0} min', minutes)}</p>
     <h2>${esc(T(jp.name))}</h2>
-    <p class="mute">${esc(jp.why)}</p>
-    ${jp.prog ? progButtons(jp.prog) : `<div class="row"><button class="btn big" data-a="startRec" data-cat="${jp.category}">${T('Start workout')} · ${minutes} ${T('min')}</button><button class="btn ghost" data-a="viewRec" data-cat="${jp.category}">${T('Plan')}</button></div>`}
+    <p class="small why">${esc(jp.why)}</p>
+    <div class="row wrap">${sess
+      ? `<button class="gobtn" data-a="progOpen" data-day="${jp.prog}" data-v="30" aria-label="${T('{0} min version', 30)}">${PLAY}</button>${sess.long.length ? `<button class="btn white" data-a="progOpen" data-day="${jp.prog}" data-v="60">${T('{0} min version', 60)}</button>` : ''}`
+      : `<button class="gobtn" data-a="startRec" data-cat="${jp.category}" aria-label="${T('Start workout')}">${PLAY}</button><button class="btn white" data-a="viewRec" data-cat="${jp.category}">${T('See the plan')}</button>`}</div>
   </section>
+  <div class="bento">
+    <a class="tile mint sess" href="#review"><span><b class="num">${count}/${target}</b>${T(target === 1 ? 'session' : 'sessions')}</span>${ring(count / target)}</a>
+    <a class="tile pink" href="#workout"><span>${T('Ready, estimated')}</span><b class="mid">${ready.length ? esc(cap(ready.slice(0, 3).map(g => T(cap(g)).toLowerCase()).join(', '))) : T('Rest first')}</b></a>
+    <a class="tile black" href="#progress"><span>${lift ? esc(lift.name) : T('Your best lift')}</span><b class="mid">${lift ? `${W(lift.weight)}${lift.step > 0 ? ` <small>+${wNum(lift.step)}</small>` : ''}` : T('Shows up after your first workout')}</b></a>
+    <a class="tile lilac" href="#coach"><span class="hd">${T('Ask the coach')}${BUBBLE}</span><span>"${T('How many sets for chest?')}"</span></a>
+  </div>
   ${jp.prog ? '' : `<section class="card"><div class="hd"><h3>${T('Your programme')}</h3><a href="#programme">${T('See all')} →</a></div><p class="mute small">${T('Next session')}: <b>${esc(PROGRAMME.days[nextProgrammeDay(s.history)].name)}</b> · ${T('Week {0}', programmeWeek(s.history))}</p>${progButtons(nextProgrammeDay(s.history))}</section>`}
   <section class="card">
-    <h3>${T('Quick workout')}</h3>
+    <div class="hd"><h3>${T('Quick workout')}</h3><button class="gym" data-a="pickGym">${esc(store.activeGym().name)} ▾</button></div>
     <p class="lbl">${T('How long do you have?')}</p>
     ${chips(DURATIONS.map(d => [d, d + "'"]), { name: 'minutes', selected: minutes, action: 'quickPick' })}
     <p class="lbl">${T('What to train')}</p>
@@ -76,22 +103,25 @@ on('progOpen', el => { wf.programme(el.dataset.day, +el.dataset.v); go('plan'); 
 on('setupDone', () => { store.update(st => { st.profile.setup = true; }); go(); });
 on('backupLater', () => { store.update(st => { st.backup.snoozeUntil = Date.now() + 3 * 86400000; }); go(); });
 
-export function weekCard() {
-  const s = S();
-  const mon = localDate(startOfWeek());
-  const today = localDate();
+// Training days this week against the plan, or against the usual frequency when there is no plan.
+export function weekStats() {
+  const s = S(), mon = localDate(startOfWeek());
   const done = new Set(s.history.filter(h => h.endedAt).map(h => localDate(new Date(h.endedAt))));
   const plan = s.weekPlan && s.weekPlan.weekStart === mon ? s.weekPlan : null;
-  const target = plan ? plan.sessions.filter(x => x.status !== 'missed').length : parseInt(s.profile.freq) || 4;
   const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
-  const count = days.filter(d => done.has(d)).length;
+  return { done, plan, days, count: days.filter(d => done.has(d)).length, target: (plan ? plan.sessions.filter(x => x.status !== 'missed').length : parseInt(s.profile.freq)) || 4 };
+}
+
+export function weekCard() {
+  const s = S(), today = localDate();
+  const { done, plan, days } = weekStats();
   const names = s.settings.lang === 'id' ? ['S', 'S', 'R', 'K', 'J', 'S', 'M'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-  return `<section class="card"><div class="hd"><h3>${T('This week')}</h3><b class="big-num">${count}<small>/${target}</small></b></div>
+  return `<section class="card"><div class="hd"><h3>${T('This week')}</h3><a href="#review">${T('Weekly review')} →</a></div>
     <div class="week">${days.map((d, i) => {
       const ps = plan?.sessions.find(x => x.date === d && x.status !== 'missed');
       const cls = done.has(d) ? 'done' : ps ? 'planned' : '';
       return `<div class="wd ${cls}${d === today ? ' today' : ''}"><span>${names[i]}</span><i></i><small>${ps ? esc(ps.prog ? sessionName(ps) : T(sessionName(ps)).split(' ')[0]) : ''}</small></div>`;
-    }).join('')}</div><a class="more" href="#review">${T('Weekly review')} →</a></section>`;
+    }).join('')}</div></section>`;
 }
 
 on('quickPick', el => { quick[el.dataset.name] = el.dataset.name === 'minutes' ? +el.dataset.v : el.dataset.v; go(); });

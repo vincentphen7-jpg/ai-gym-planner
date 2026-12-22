@@ -10,7 +10,8 @@ Mobile-first, offline-first gym coach. Plain HTML/CSS/ES modules, no build step,
 ## Structure
 ```
 index.html, manifest.webmanifest, sw.js, icons/
-css/app.css
+css/app.css          the look: colour tiles, light, dark and AMOLED
+fonts/               Plus Jakarta Sans (SIL Open Font License, see fonts/OFL.txt)
 js/app.js            routing, nav, theme, service worker
 js/store.js          local persistence, backup/restore, CSV/JSON export
 js/workflow.js       draft → active session → history lifecycle
@@ -35,6 +36,7 @@ js/engine/           pure logic, no DOM (unit-testable)
 js/integrations/wearables.js  adapter interface for future Apple Health / Health Connect / WHOOP / Fitbit / Garmin
 js/ui/               screens
 tests/v13.mjs        end-to-end checks for limitations and private defaults
+tests/v15.mjs        colour tiles, big set controls, contrast, theme change on upgrade
 tests/v14.mjs        coach injuries and questions, balanced programme under limitations
 tests/v12.mjs        end-to-end checks for the movement pictures
 tests/v11.mjs        end-to-end checks for version 1.1, including upgrading v1.0 data

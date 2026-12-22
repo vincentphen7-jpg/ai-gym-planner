@@ -54,7 +54,8 @@ export function applyTheme() {
   const dark = t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : t !== 'light';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.documentElement.dataset.amoled = t === 'amoled' ? '1' : '';
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'amoled' ? '#000000' : dark ? '#121214' : '#ffffff';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'amoled' ? '#000000' : dark ? '#100f1d' : '#ffffff';
+  try { localStorage.setItem('gymplanner.theme', [document.documentElement.dataset.theme, t === 'amoled' ? '1' : ''].join()); } catch {} // read by index.html before the first paint
 }
 
 on('reloadApp', () => { store.save(true); location.reload(); });

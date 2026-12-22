@@ -4,7 +4,7 @@ import { clamp } from './util.js';
 import { isWorking } from './volume.js';
 
 export const REGIONS = ['chest', 'upper_chest', 'back', 'lats', 'traps', 'front_delts', 'side_delts', 'rear_delts', 'biceps', 'triceps', 'forearms', 'abs', 'core', 'quads', 'hamstrings', 'glutes', 'calves', 'adductors'];
-export const STATUS_COLORS = { ready: '#3ddc84', recent: '#ffd23f', fatigued: '#ff9f1c', high: '#ff4d4d', none: '#6b6b70' };
+export const STATUS_COLORS = { ready: '#3ddc84', recent: '#ffd23f', fatigued: '#ff9f1c', high: '#ff4d4d', none: 'var(--st-none)' };
 
 function rpeFactor(s) {
   if (s.rpe != null && s.rpe !== '') return clamp(+s.rpe / 8, 0.7, 1.25);

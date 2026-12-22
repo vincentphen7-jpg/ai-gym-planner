@@ -24,13 +24,28 @@ export function movement(e) {
     <div class="row wrap"><button class="btn small ghost" data-a="poseToggle" hidden></button>${video}</div></div>`;
 }
 
+const read = new Map(); // art → { box, paths }, so a redraw shows the picture at once
+async function readArt(art) {
+  if (read.has(art)) return read.get(art);
+  const res = await fetch(mediaFile(art)); if (!res.ok) throw 0;
+  const svg = new DOMParser().parseFromString(await res.text(), 'image/svg+xml').documentElement;
+  const box = svg.getAttribute('viewBox'), paths = [...svg.querySelectorAll('path')].map(p => p.getAttribute('d'));
+  if (!box || !paths.length) throw 0;
+  read.set(art, { box, paths });
+  return read.get(art);
+}
+// One still line drawing for a colour tile. Decorative, so it stays empty when it cannot load.
+const lineSVG = a => `<svg viewBox="${esc(a.box)}" preserveAspectRatio="xMaxYMax meet"><path fill-rule="evenodd" d="${esc(a.paths[1] || a.paths[0])}"/></svg>`;
+export function tileArt(id) {
+  const art = mediaFor(id)?.art; if (!art) return '';
+  if (!read.has(art)) readArt(art).then(a => { const el = $(`.tart[data-art="${art}"]`); if (el) el.innerHTML = lineSVG(a); }).catch(() => {});
+  return `<div class="tart" data-art="${art}" aria-hidden="true">${read.has(art) ? lineSVG(read.get(art)) : ''}</div>`;
+}
+
 async function load(art, name) {
   const at = () => $(`.poses[data-art="${art}"]`);
   try {
-    const res = await fetch(mediaFile(art)); if (!res.ok) throw 0;
-    const svg = new DOMParser().parseFromString(await res.text(), 'image/svg+xml').documentElement;
-    const box = svg.getAttribute('viewBox'), paths = [...svg.querySelectorAll('path')].map(p => p.getAttribute('d'));
-    if (!box || !paths.length) throw 0;
+    const { box, paths } = await readArt(art);
     const el = at(); if (!el) return;
     el.setAttribute('role', 'img'); el.setAttribute('aria-label', T('Movement picture: {0}', name));
     el.innerHTML = paths.map(d => `<svg viewBox="${esc(box)}" aria-hidden="true"><path fill-rule="evenodd" d="${esc(d)}"/></svg>`).join('');

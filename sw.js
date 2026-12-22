@@ -1,10 +1,11 @@
 // Offline-first service worker: precache the whole app shell, serve cache-first.
-const VERSION = 'gym-v1.4.0';
+const VERSION = 'gym-v1.5.0';
 // Pictures have their own cache, so an app update does not download them again. Rename it when pictures change.
 const MEDIA = 'gym-media-1';
 const ASSETS = [
   "./",
   "css/app.css",
+  "fonts/plus-jakarta-sans.woff2",
   "icons/apple-touch-icon.png",
   "icons/icon-192.png",
   "icons/icon-512.png",

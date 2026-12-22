@@ -55,5 +55,5 @@ export function bodyMap({ fill = () => 'var(--m-base)', sel = null, interactive 
 // Small diagram for an exercise: primary strong, secondary lighter.
 export function exerciseDiagram(ex, labels) {
   const p = new Set(ex.primary), s = new Set(ex.secondary);
-  return bodyMap({ fill: m => p.has(m) ? 'var(--lime)' : s.has(m) ? 'var(--lime-soft)' : 'var(--m-base)', labels });
+  return bodyMap({ fill: m => p.has(m) ? 'var(--accent)' : s.has(m) ? 'var(--accent-soft)' : 'var(--m-base)', labels });
 }

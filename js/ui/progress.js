@@ -1,6 +1,6 @@
 import * as store from '../store.js';
 import { T, ML } from '../i18n.js';
-import { esc, S, on, W, ex, dateLabel, toast, units } from './common.js';
+import { esc, S, on, W, wNum, ex, dateLabel, toast, units } from './common.js';
 import { barChart, lineChart, hBars } from './charts.js';
 import { sessionStats } from '../engine/volume.js';
 import { estimateSession } from '../engine/calories.js';
@@ -8,6 +8,8 @@ import { e1rm, exerciseHistory, allRecentPRs } from '../engine/progression.js';
 import { localDate, parseLocalDate, startOfWeek, toDisplay, fmtDur, fromDisplay, addDays } from '../engine/util.js';
 import { CATEGORIES } from '../engine/generator.js';
 import { sessionName } from '../engine/weekly.js';
+import { topLift, weekReview } from '../engine/review.js';
+import { weekStats } from './home.js';
 import { go } from '../app.js';
 
 const f = { range: '30', group: 'day', from: '', to: '', exId: '', cal: null };
@@ -75,7 +77,7 @@ export function renderProgress() {
   const bw = [...s.bodyweightLog].sort((a, b) => a.date < b.date ? -1 : 1).filter(b => parseLocalDate(b.date).getTime() >= start - 86400000 && parseLocalDate(b.date).getTime() <= end);
   const tile = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   return `<header class="top"><h1>${T('Progress')}</h1></header>
-  <a class="card rowlink" href="#review"><div><b>${T('Weekly review')}</b><p class="mute small">${T('Sets against your target, what improved, what to focus on')}</p></div><span>›</span></a>
+  ${headline(all)}
   <section class="card filters-card">
     <div class="row wrap"><select data-c="pRange" aria-label="${T('Range')}">${[['7', T('{0} days', 7)], ['30', T('{0} days', 30)], ['90', T('{0} days', 90)], ['365', T('1 year')], ['all', T('All time')], ['custom', T('Custom')]].map(([v, l]) => `<option value="${v}" ${f.range === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <select data-c="pGroup" aria-label="Group">${[['day', T('Day')], ['week', T('Week')], ['month', T('Month')]].map(([v, l]) => `<option value="${v}" ${f.group === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -101,6 +103,23 @@ export function renderProgress() {
   ${bodyCard(start, end)}
   ${calendar()}
   <section class="card"><h3>${T('History')}</h3><ul class="hist">${[...all].reverse().slice(0, 60).map(h => { const c = cache(h); return `<li><button class="rowlink" data-a="openSummary" data-id="${h.id}"><div><b>${esc(T(h.name))}</b><p class="mute small">${esc(dateLabel(h.endedAt))} · ${Math.round(c.min)} min · ${W(c.st.totalVolume)} · ~${Math.round(c.c.total)} kcal</p></div><span>›</span></button></li>`; }).join('') || `<li class="mute">${T('No workouts yet')}</li>`}</ul></section>`;
+}
+
+// The coloured tiles at the top: best lift, this week, new records, and sets against the target.
+function headline(all) {
+  const s = S(), u = units(), lift = topLift(all, s.customExercises), { count, target } = weekStats(), mon = localDate(startOfWeek());
+  const top = lift ? Math.max(...lift.points.map(p => p.weight)) : 0;
+  const prs = allRecentPRs(all, s.customExercises, s.profile.weight, 50).filter(p => localDate(new Date(p.date)) >= mon);
+  const names = [...new Set(prs.map(p => p.name))];
+  const r = weekReview({ history: s.history, custom: s.customExercises, profile: s.profile, weekStart: mon, sessionsTarget: target });
+  const n = Math.max(target, count), boxes = Array.from({ length: Math.min(7, n) }, (_, i) => `<i class="${i < count ? 'on' : ''}">${i < count ? '<svg class="ico" viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-8.5"/></svg>' : ''}</i>`).join('');
+  return `<section class="tile black lift">${lift ? `<h2>${lift.gain > 0 ? T('{0} up {1}', esc(lift.name), W(lift.gain)) : `${esc(lift.name)} ${W(lift.weight)}`}</h2>
+    <div class="lbars">${lift.points.map(p => `<div><b>${wNum(p.weight)}</b><i style="height:${Math.round(p.weight / top * 150)}px"></i><span>${esc(dateLabel(p.date, { day: 'numeric', month: 'short' }))}</span></div>`).join('')}</div>` : `<h2>${T('Your best lift')}</h2><p>${T('Shows up after your first workout')}</p>`}</section>
+  <div class="bento">
+    <a class="tile mint" href="#review"><b class="num">${count}/${target}</b><span class="boxes" aria-hidden="true">${boxes}</span><b>${T('sessions this week')}</b></a>
+    <section class="tile pink"><b class="num">${names.length}</b><span class="small">${names.slice(0, 2).map(esc).join('<br>')}</span><b>${T('new records this week')}</b></section>
+  </div>
+  <a class="card setcard" href="#review"><div class="hd"><h3>${T('Sets per muscle this week')}</h3><span aria-hidden="true">›</span></div><div class="hbars">${r.groups.map(g => `<div class="hb"><span>${esc(T(g.g))}</span><div class="hbt"><i style="width:${Math.min(100, g.n / g.target * 100)}%"></i></div><b>${Math.round(g.n * 10) / 10}/${g.target}</b></div>`).join('')}</div></a>`;
 }
 
 // Waist and arm next to weight: the scale alone can hide recomposition.
