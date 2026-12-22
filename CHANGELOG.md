@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+### Changed
+- New home screen icon: a tilted dumbbell in the app's own colours.
+
 ## 1.6.0
 Calculations, data safety and smarter advice. The look is unchanged.
 
