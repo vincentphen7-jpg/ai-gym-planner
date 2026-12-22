@@ -1,5 +1,5 @@
 // Offline-first service worker: precache the whole app shell, serve cache-first.
-const VERSION = 'gym-v1.3.0';
+const VERSION = 'gym-v1.4.0';
 // Pictures have their own cache, so an app update does not download them again. Rename it when pictures change.
 const MEDIA = 'gym-media-1';
 const ASSETS = [
@@ -14,6 +14,8 @@ const ASSETS = [
   "js/app.js",
   "js/data/exercises.js",
   "js/data/media.js",
+  "js/engine/answers.js",
+  "js/engine/injury.js",
   "js/engine/calories.js",
   "js/engine/coach.js",
   "js/engine/generator.js",

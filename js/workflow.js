@@ -17,18 +17,29 @@ export function ctx(extra = {}) {
   return { profile: s.profile, gym: store.activeGym(), history: s.history, custom: s.customExercises, prefs: s.replacementPrefs, recoveryInputs: s.recoveryInputs, weekPlan: s.weekPlan, ...extra };
 }
 
+// A chat message can protect body parts for one workout only. The plan carries that, so later swaps respect it too.
+export function withLimits(profile, extra) {
+  if (!extra?.injuries?.length) return profile;
+  const add = extra.injuries.filter(k => !(profile.injuries || []).includes(k));
+  return { ...profile, injuries: [...(profile.injuries || []), ...add], limitLevel: { ...profile.limitLevel, ...Object.fromEntries(add.map(k => [k, 'full'])) } };
+}
+export const profileFor = plan => withLimits(S().profile, plan?.protect);
+export const planCtx = plan => ctx({ profile: profileFor(plan), plan });
+
 export function generate(opts) {
-  const s = S();
+  const s = S(), profile = withLimits(s.profile, opts.protect);
   if (opts.category === 'ai' && !opts.muscles?.length && !opts.excludeEquip?.length) {
-    const jp = justPlan(ctx());
-    if (jp.prog) return programme(jp.prog, opts.minutes);
+    const jp = justPlan(ctx({ profile }));
+    if (jp.prog) return programme(jp.prog, opts.minutes, opts.protect);
   }
-  const plan = generateWorkout({ ...ctx(), cooldownOn: opts.cooldownOn ?? s.settings.cooldown ?? undefined, ...opts });
+  const plan = generateWorkout({ ...ctx({ profile }), cooldownOn: opts.cooldownOn ?? s.settings.cooldown ?? undefined, ...opts });
+  if (opts.protect) plan.protect = opts.protect;
   store.update(st => { st.draft = plan; });
   return plan;
 }
-export function programme(day, minutes) {
-  const plan = buildProgrammePlan(day, versionFor(minutes), ctx());
+export function programme(day, minutes, protect) {
+  const plan = buildProgrammePlan(day, versionFor(minutes), ctx({ profile: withLimits(S().profile, protect) }));
+  if (protect) plan.protect = protect;
   store.update(st => { st.draft = plan; });
   return plan;
 }
@@ -48,7 +59,8 @@ export function adjustDuration(plan, minutes) {
   plan.minutes = minutes;
   const est = fitToDuration(plan, S().customExercises);
   if (est.totalMin < minutes * 0.8) { // much shorter now than allowed: regenerate with same targets
-    const fresh = generateWorkout({ ...ctx(), minutes, muscles: plan.muscles, category: plan.category, seed: 7 });
+    const fresh = generateWorkout({ ...planCtx(plan), minutes, muscles: plan.muscles, category: plan.category, seed: 7 });
+    if (plan.protect) fresh.protect = plan.protect;
     fresh.name = plan.prog ? fresh.name : plan.name; return recalc(fresh);
   }
   return recalc(plan);
@@ -72,7 +84,7 @@ export function startPlan(plan) {
 }
 // Warm-up and stretches for an older plan, following today's limitations.
 export function refreshWarmup(plan) {
-  const { profile, gym } = ctx();
+  const { profile, gym } = planCtx(plan);
   plan.warmup = warmupFor(plan.minutes || 45, plan.muscles || [], gymEquipSet(gym), profile);
   plan.cooldown = cooldownFor(plan.muscles || [], profile);
   return plan;
@@ -159,7 +171,7 @@ export function remainingSec(a) {
 export function replaceActive(itemUid, newExId, remember, reason) {
   mutateActive(a => {
     const old = a.exercises.find(i => i.uid === itemUid);
-    replaceInPlan(a, itemUid, newExId, ctx());
+    replaceInPlan(a, itemUid, newExId, planCtx(a));
     a.cur = a.exercises.findIndex(i => i.exId === newExId);
     if (remember && old) rememberPref(old.exId, newExId, reason);
   });
@@ -184,7 +196,7 @@ export function finish(extra = {}, endAt = null) {
   if (endAt) a.pausedMs = a.pausedAtLast ?? a.pausedMs;
   else if (a.pausedAt) a.pausedMs += now - a.pausedAt;
   a.pausedAt = null; a.endedAt = now; a.rest = null;
-  Object.assign(a, extra);
+  Object.assign(a, extra); delete a.protect;
   a.exercises = a.exercises.filter(it => it.sets.some(x => x.done) || !it.skipped);
   a.summary = buildSummary(a, s.history);
   store.update(st => {

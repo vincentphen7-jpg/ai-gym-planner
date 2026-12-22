@@ -16,7 +16,7 @@ const f = { q: '', muscle: '', equip: '', avail: true };
 export function renderLibrary() {
   return `${tabs('library')}
   <section class="card">
-    <input type="search" id="libQ" placeholder="${T('Search exercises')}" value="${esc(f.q)}" data-i="libSearch" autocomplete="off">
+    <input type="search" id="libQ" aria-label="${T('Search exercises')}" placeholder="${T('Search exercises')}" value="${esc(f.q)}" data-i="libSearch" autocomplete="off">
     <div class="row wrap filters">
       <select data-c="libMuscle" aria-label="${T('Muscles')}"><option value="">${T('All muscles')}</option>${MUSCLES.concat(['adductors', 'cardio']).map(m => `<option value="${m}" ${f.muscle === m ? 'selected' : ''}>${ML(m)}</option>`).join('')}</select>
       <select data-c="libEquip" aria-label="${T('Equipment')}"><option value="">${T('All equipment')}</option>${EQUIPMENT.map(e => `<option value="${e}" ${f.equip === e ? 'selected' : ''}>${esc(EQUIP_LABEL[e] || e)}</option>`).join('')}</select>
@@ -38,7 +38,7 @@ function filtered() {
 function libResults() {
   const list = filtered(); const s = S();
   setTimeout(() => { const c = $('#libCount'); if (c) c.textContent = `${list.length} ${T('Exercises').toLowerCase()}`; });
-  return list.slice(0, 120).map(e => `<button class="rowlink" data-a="info" data-id="${e.id}">${thumb(e.id)}<div><b>${esc(e.name)}${s.profile.preferred.includes(e.id) ? ' ★' : ''}${s.profile.disliked.includes(e.id) ? ' ⊘' : ''}</b><p class="mute small">${e.primary.map(ML).join(', ')} · ${esc(e.equip.map(g => g.map(x => EQUIP_LABEL[x] || x).join('/')).join(' + '))}</p></div><span class="diff d${e.diff}">${'●'.repeat(e.diff)}</span></button>`).join('') + (list.length > 120 ? `<p class="mute small">${T('Showing {0} of {1}. Refine your search.', 120, list.length)}</p>` : '');
+  return list.slice(0, 120).map(e => `<button class="rowlink" data-a="info" data-id="${e.id}">${thumb(e.id)}<div><b>${esc(e.name)}${s.profile.preferred.includes(e.id) ? ' ★' : ''}${s.profile.disliked.includes(e.id) ? ' ⊘' : ''}</b><p class="mute small">${e.primary.map(ML).join(', ')} · ${esc(e.equip.map(g => g.map(x => EQUIP_LABEL[x] || x).join('/')).join(' + '))}</p></div><span class="diff d${e.diff}" role="img" aria-label="${[T('Beginner'), T('Intermediate'), T('Advanced')][e.diff - 1]}">${'●'.repeat(e.diff)}</span></button>`).join('') + (list.length > 120 ? `<p class="mute small">${T('Showing {0} of {1}. Refine your search.', 120, list.length)}</p>` : '');
 }
 on('libSearch', el => { f.q = el.value; $('#libList').innerHTML = libResults(); });
 on('libMuscle', el => { f.muscle = el.value; $('#libList').innerHTML = libResults(); });

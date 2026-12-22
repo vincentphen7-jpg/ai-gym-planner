@@ -306,7 +306,7 @@ export function generateWorkout(opts) {
   return plan;
 }
 
-function fam(ex) { return ex.pattern + ':' + ex.primary[0] + ':' + ex.mech; }
+export function fam(ex) { return ex.pattern + ':' + ex.primary[0] + ':' + ex.mech; }
 function label(m) { return m.replace('_', ' '); }
 
 export function buildItem(ex, profile, history, short, why = [], m = null) {
@@ -389,6 +389,8 @@ function cardioPlan({ minutes, pool, warmup, cooldown, cool, profile, gym, name,
 }
 
 // ---- "Just plan my workout" -------------------------------------------------------
+const CAT_GROUPS = { legs: ['legs', 'calves'], push: ['chest', 'shoulders', 'arms'], pull: ['back', 'arms'], upper: ['chest', 'back', 'shoulders', 'arms'], shoulders_arms: ['shoulders', 'arms'] };
+const GROUP_ID = { chest: 'dada', back: 'punggung', shoulders: 'bahu', arms: 'lengan', legs: 'kaki', core: 'core', calves: 'betis' };
 export function justPlan({ profile, history = [], custom = [], recoveryInputs, now = Date.now(), weekPlan, lang = 'en' }) {
   const id = lang === 'id';
   const day = localDate(new Date(now));
@@ -417,8 +419,10 @@ export function justPlan({ profile, history = [], custom = [], recoveryInputs, n
   else if (has('chest') || has('back')) cat = 'upper';
   else if (has('arms') || has('shoulders')) cat = 'shoulders_arms';
   else cat = noLegs && !noArms ? 'upper' : 'cardio';
-  const names = ready.filter(has).slice(0, 3).join(', ');
-  return { muscles: CATEGORIES[cat].muscles, name: CATEGORIES[cat].name, category: cat, why: cat === 'cardio' ? (id ? 'Sebagian besar otot masih terlihat lelah, jadi disarankan kardio ringan dan pemulihan.' : 'Most muscle groups still look fatigued, so light cardio and recovery is suggested.') : (id ? `Berdasarkan estimasi pemulihan, ${names || 'otot-otot ini'} terlihat siap dan bukan fokus sesi terakhirmu.` : `Based on recovery estimates, ${names || 'these muscles'} look ready, and they weren't the focus of your last session.`) };
+  // Only name what this workout trains, and only claim what the history shows.
+  const names = ready.filter(g => has(g) && CAT_GROUPS[cat]?.includes(g)).map(g => id ? GROUP_ID[g] || g : g).join(', ');
+  const fresh = last && last.category !== cat;
+  return { muscles: CATEGORIES[cat].muscles, name: CATEGORIES[cat].name, category: cat, why: cat === 'cardio' ? (id ? 'Sebagian besar otot masih terlihat lelah, jadi disarankan kardio ringan dan pemulihan.' : 'Most muscle groups still look fatigued, so light cardio and recovery is suggested.') : (id ? `Berdasarkan estimasi pemulihan, ${names || 'otot-otot ini'} terlihat siap${fresh ? ' dan bukan fokus sesi terakhirmu' : ''}.` : `Based on recovery estimates, ${names || 'these muscles'} look ready${fresh ? ", and this wasn't your last session" : ''}.`) };
 }
 
 // ---- substitutions ------------------------------------------------------------------

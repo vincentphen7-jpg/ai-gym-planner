@@ -2,7 +2,7 @@
 // The UI executes the returned actions. An optional LLM adapter can be plugged in later
 // for open-ended questions (see js/coach-llm.js), but routine commands never need it.
 
-const ID_WORDS = ['hari', 'mau', 'latihan', 'menit', 'saya', 'sedang', 'ganti', 'buat', 'buatkan', 'yang', 'tidak', 'apa', 'sebaiknya', 'kali', 'seminggu', 'kurangi', 'durasi', 'menjadi', 'masih', 'pegal', 'punggung', 'dada', 'setelah', 'dipakai', 'jam', 'aku', 'gue', 'dong', 'tolong', 'bisa', 'tanpa', 'selama', 'ini', 'lagi', 'kaki', 'bahu', 'mesin', 'olahraga', 'program', 'minggu', 'jadi', 'pakai', 'menggunakan', 'dan'];
+const ID_WORDS = ['hari', 'mau', 'latihan', 'menit', 'saya', 'sedang', 'ganti', 'buat', 'buatkan', 'yang', 'tidak', 'apa', 'sebaiknya', 'kali', 'seminggu', 'kurangi', 'durasi', 'menjadi', 'masih', 'pegal', 'punggung', 'dada', 'setelah', 'dipakai', 'jam', 'aku', 'gue', 'dong', 'tolong', 'bisa', 'tanpa', 'selama', 'ini', 'lagi', 'kaki', 'bahu', 'mesin', 'olahraga', 'program', 'minggu', 'jadi', 'pakai', 'menggunakan', 'dan', 'berapa', 'cedera', 'cidera', 'sakit', 'nyeri', 'lutut', 'pinggang', 'siku', 'bagaimana', 'gimana', 'cara', 'itu', 'sudah', 'udah', 'belum', 'sembuh', 'kenapa', 'kapan', 'bikin', 'punya', 'gerakan', 'jelaskan', 'untuk', 'keseleo', 'terkilir', 'istirahat', 'beban', 'boleh', 'operasi'];
 
 export function detectLang(text) {
   const w = text.toLowerCase().match(/[a-z]+/g) || [];
@@ -85,7 +85,7 @@ export function parse(text) {
 
 const L = {
   en: {
-    help: 'I can build workouts, swap exercises, adjust duration and plan your week. Try: "45 minute back and biceps", "chest press is taken, replace it", or "make a 5-day program".',
+    help: 'I can build workouts, swap exercises, adjust duration, plan your week, work around an injury and answer basic gym questions. Try: "45 minute back and biceps", "chest press is taken, replace it", or "make a 5-day program".',
     generate: (n, m) => `Here's your ${n} (${m} min). Tap Start when you're ready, or edit anything first.`,
     recommend: (n, why) => `I'd suggest ${n} today. ${why}`,
     noPlan: 'There is no workout open to change yet. Tell me what you want to train and I\'ll build one.',
@@ -97,11 +97,24 @@ const L = {
     sore: (ms) => `Noted that your ${ms} feel sore. I've lowered their readiness, so new workouts will steer around them. Light movement and mobility can help.`,
     soreGen: (n) => ` A suitable option now: ${n}.`,
     weekly: (d, s) => `I've drafted a ${d}-day ${s} program. Review it below and confirm to save it as your weekly plan.`,
-    unknown: 'I didn\'t quite get that. You can ask for a workout by time and muscles, replace an exercise, or plan your week.',
+    unknown: 'I didn\'t quite get that. You can ask for a workout by time and muscles, replace an exercise, plan your week, or ask what an exercise is.',
     estimate: 'Estimates only, not medical advice.',
+    general: 'General guidance, not medical advice.',
+    exercise: (n, m) => `${n} trains mainly your ${m}. Here is how to do it:`,
+    exLimited: (l) => `Skip this one for now: it uses a body part you protect (${l}).`,
+    urgent: 'Please stop training. Chest pain, trouble breathing, fainting, sudden numbness or a racing heartbeat can be serious. If it is happening now, or comes back, call your local emergency number or see a doctor right away. I will not plan a workout for this.',
+    hurt: (l) => `Sorry to hear that. I can keep workouts away from your ${l}.`,
+    hurtWhich: 'Sorry to hear that. Which part exactly? Pick it below so workouts can work around it.',
+    hurtSaved: (l) => `Your Profile already protects your ${l}, so every workout works around it.`,
+    hurtSee: 'If it is severe, swollen, numb or not improving, see a doctor or physio first.',
+    protect: (l) => `This workout works around your ${l}. If anything hurts, stop that exercise.`,
+    askSave: 'Your Profile has not changed. Save this so every future workout does the same?',
+    protectEmpty: (l) => `Nothing I know for that request is suitable while protecting your ${l}. Try other muscles, or rest and ask a physio which movements are fine.`,
+    healed: (l) => `Good to hear. Remove the protection for your ${l} from your Profile? Start light when you do.`,
+    healedNone: 'Good to hear. That part is not protected in your Profile, so nothing needs to change. Start light.',
   },
   id: {
-    help: 'Saya bisa membuat workout, mengganti exercise, mengatur durasi, dan menyusun program mingguan. Coba: "Latihan punggung dan biceps 45 menit", "Mesin chest press sedang dipakai, ganti exercise", atau "Buat program gym 5 kali seminggu".',
+    help: 'Saya bisa membuat workout, mengganti exercise, mengatur durasi, menyusun program mingguan, menghindari bagian yang cedera, dan menjawab pertanyaan dasar gym. Coba: "Latihan punggung dan biceps 45 menit", "Mesin chest press sedang dipakai, ganti exercise", atau "Buat program gym 5 kali seminggu".',
     generate: (n, m) => `Ini workout ${n} kamu (${m} menit). Tekan Mulai kalau sudah siap, atau edit dulu.`,
     recommend: (n, why) => `Saran saya hari ini: ${n}. ${why}`,
     noPlan: 'Belum ada workout yang terbuka. Sebutkan otot yang mau dilatih, nanti saya buatkan.',
@@ -113,8 +126,21 @@ const L = {
     sore: (ms) => `Oke, ${ms} kamu masih pegal. Skor pemulihan otot itu sudah saya turunkan, jadi workout berikutnya akan menghindarinya. Gerakan ringan dan mobilitas bisa membantu.`,
     soreGen: (n) => ` Pilihan yang cocok sekarang: ${n}.`,
     weekly: (d, s) => `Saya sudah menyusun program ${s} ${d} hari. Cek di bawah lalu konfirmasi untuk menyimpannya sebagai jadwal mingguan.`,
-    unknown: 'Maaf, saya kurang paham. Kamu bisa minta workout berdasarkan durasi dan otot, ganti exercise, atau susun program mingguan.',
+    unknown: 'Maaf, saya kurang paham. Kamu bisa minta workout berdasarkan durasi dan otot, ganti exercise, susun program mingguan, atau tanya arti sebuah gerakan.',
     estimate: 'Hanya estimasi, bukan saran medis.',
+    general: 'Panduan umum, bukan saran medis.',
+    exercise: (n, m) => `${n} terutama melatih ${m}. Caranya (langkah dalam bahasa Inggris, lihat juga gambarnya):`,
+    exLimited: (l) => `Lewati dulu gerakan ini karena memakai bagian yang kamu lindungi (${l}).`,
+    urgent: 'Tolong berhenti latihan. Nyeri dada, sesak napas, pingsan, mati rasa mendadak, atau jantung berdebar bisa jadi serius. Kalau sedang terjadi atau muncul lagi, segera hubungi nomor darurat setempat atau ke dokter. Saya tidak akan membuat workout untuk kondisi ini.',
+    hurt: (l) => `Semoga cepat pulih. Saya bisa membuat workout yang menghindari ${l}.`,
+    hurtWhich: 'Semoga cepat pulih. Bagian mana tepatnya? Pilih di bawah supaya workout bisa menghindarinya.',
+    hurtSaved: (l) => `Profilmu sudah melindungi ${l}, jadi semua workout menghindarinya.`,
+    hurtSee: 'Kalau parah, bengkak, mati rasa, atau tidak membaik, periksakan dulu ke dokter atau fisioterapis.',
+    protect: (l) => `Workout ini menghindari ${l}. Kalau ada yang terasa sakit, hentikan gerakan itu.`,
+    askSave: 'Profilmu belum berubah. Simpan supaya semua workout berikutnya juga begitu?',
+    protectEmpty: (l) => `Tidak ada gerakan yang cocok untuk permintaan itu sambil melindungi ${l}. Coba otot lain, atau istirahat dan tanya fisioterapis gerakan apa yang aman.`,
+    healed: (l) => `Syukurlah. Hapus perlindungan ${l} dari Profil? Mulai ringan dulu ya.`,
+    healedNone: 'Syukurlah. Bagian itu tidak dilindungi di Profil, jadi tidak ada yang perlu diubah. Mulai ringan dulu ya.',
   },
 };
 export function t(lang, key, ...a) { const v = (L[lang] || L.en)[key]; return typeof v === 'function' ? v(...a) : v; }

@@ -66,7 +66,7 @@ export function renderProfile() {
     <label class="form">${T('Backup reminder')}<select data-c="setBackup">${[[7, T('Every {0} days', 7)], [14, T('Every {0} days', 14)], [30, T('Every {0} days', 30)], [0, T('Off')]].map(([v, l]) => `<option value="${v}" ${+st.backupDays === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <button class="btn small danger" data-a="resetAsk">${T('Reset all data')}</button>
     <p class="mute small">${store.storageOk ? T('Saved locally on this device.') : '⚠ ' + T('Storage is unavailable here, so data lasts only until you close this page. Use Export JSON.')}</p></section>
-  <p class="mute small center">AI Gym Planner · v1.3 · ${T('Calories and recovery are estimates, not medical measurements.')}<br>${T('Movement pictures')}: <a href="media/CREDITS.md" target="_blank" rel="noopener">Everkinetic, Bryl Lim, GymMane, Alex Mollard</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>`;
+  <p class="mute small center">AI Gym Planner · v1.4 · ${T('Calories and recovery are estimates, not medical measurements.')}<br>${T('Movement pictures')}: <a href="media/CREDITS.md" target="_blank" rel="noopener">Everkinetic, Bryl Lim, GymMane, Alex Mollard</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>`;
 }
 
 // Limitations: choose body parts, then how strict to be for each. Every generated plan follows this.

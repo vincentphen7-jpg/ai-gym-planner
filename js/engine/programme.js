@@ -1,7 +1,8 @@
 // Turns the fixed programme into a normal plan the rest of the app understands. Pure.
 import { PROGRAMME } from '../data/programme.js';
 import { getExercise, canDo } from '../data/exercises.js';
-import { CATEGORIES, alternatives, buildItem, estimatePlan, gymEquipSet, limitedIds, mkSet, prescription, rampSets, warmupFor, cooldownFor } from './generator.js';
+import { CATEGORIES, STAPLES, eligible, fam, alternatives, buildItem, estimatePlan, gymEquipSet, limitedIds, mkSet, prescription, rampSets, warmupFor, cooldownFor } from './generator.js';
+import { softLimited } from './limits.js';
 import { recommend } from './progression.js';
 import { startOfWeek, uid, DAY_MS } from './util.js';
 
@@ -32,24 +33,58 @@ export function buildProgrammePlan(day, version, ctx) {
   const notes = [], swaps = [], limitSwaps = [], exercises = [], used = new Set(), groups = {};
   if (easy) notes.push(`Week ${week} of your programme: 2 easy sets per exercise while you learn the movements.`);
   else if (week % 8 === 0) notes.push(`Week ${week}: a good time for a deload. Do about half the sets at the same weights.`);
-  for (const spec of version === 60 ? d.short.concat(d.long) : d.short) {
-    const orig = getExercise(spec.id, custom);
-    let id = [spec.id, ...spec.alt].find(x => usable(x) && !used.has(x));
-    const isCalf = orig.primary.includes('calves');
-    if (!id && !isCalf) id = alternatives(spec.id, 'equipment', { ...ctx, plan: { exercises: [...used].map(exId => ({ exId })) } }, 1)[0]?.ex.id;
-    if (!id) { notes.push(avoid.has(spec.id) ? `${orig.name} left out because of the limitation in your profile.` : `${orig.name} left out: nothing suitable at this gym.`); continue; }
-    if (id !== spec.id) (avoid.has(spec.id) ? limitSwaps : swaps).push(`${orig.name} → ${getExercise(id, custom).name}`);
-    used.add(id);
+  const specs = version === 60 ? d.short.concat(d.long) : d.short, fams = new Set();
+  const get = id => getExercise(id, custom);
+  const take = id => { used.add(id); fams.add(fam(get(id))); return id; };
+  const isNew = id => !used.has(id) && !fams.has(fam(get(id)));
+  // First what was written for the day, then swaps, so a swap never repeats a movement that is already in the session.
+  const picks = specs.map(spec => { const id = [spec.id, ...spec.alt].find(x => usable(x) && isNew(x)); return id ? take(id) : null; });
+  specs.forEach((spec, i) => {
+    if (picks[i] || get(spec.id).primary.includes('calves')) return;
+    const alt = alternatives(spec.id, 'equipment', { ...ctx, plan: { exercises: [...used].map(exId => ({ exId })) } }, 40).map(a => a.ex.id);
+    const id = alt.find(isNew) || (avoid.has(spec.id) ? null : [spec.id, ...spec.alt].find(x => usable(x) && !used.has(x)) || alt[0]);
+    if (id) picks[i] = take(id);
+  });
+  const out = specs.filter((spec, i) => !picks[i]);
+  const ordered = specs.map((spec, i) => ({ spec, id: picks[i] })).filter(x => x.id);
+  // Limitations can empty a day: fill the gaps with other movements for the same half of the body, then core.
+  const added = [];
+  if (out.some(x => avoid.has(x.id) && !get(x.id).primary.includes('calves'))) {
+    const soft = softLimited(profile), pool = eligible(ctx).filter(e => usable(e.id) && (e.pattern.startsWith('core') || !['cardio', 'time'].includes(e.load)));
+    const want = [...CATEGORIES[d.category].muscles.filter(m => m !== 'calves'), 'glutes', 'abs', 'core'].filter((m, i, l) => l.indexOf(m) === i && (m !== 'glutes' || d.category === 'lower'));
+    const load = m => ordered.filter(x => get(x.id).primary.includes(m)).length;
+    while (ordered.length < specs.length) {
+      const best = pool.filter(e => isNew(e.id) && e.primary.some(m => want.includes(m))).map(e => {
+        const m = e.primary.find(x => want.includes(x));
+        return { e, s: -8 * load(m) - want.indexOf(m) * 0.5 - (soft.has(e.id) ? 8 : 0) - e.diff * 3 + (STAPLES.has(e.id) ? 4 : 0) + (e.pattern.startsWith('core') && load('abs') + load('core') > 1 ? -20 : 0) };
+      }).sort((x, y) => y.s - x.s)[0];
+      if (!best || best.s < -20) break;
+      const e = best.e, small = e.mech === 'i';
+      ordered.push({ id: take(e.id), spec: { id: e.id, sets: small ? 2 : 3, repMin: null, rest: small ? 60 : 90 } }); added.push(e.name);
+    }
+    if (added.length) ordered.sort((x, y) => get(x.id).pattern.startsWith('core') - get(y.id).pattern.startsWith('core')); // core last
+  }
+  for (const spec of out) notes.push(avoid.has(spec.id) ? `${get(spec.id).name} left out because of the limitation in your profile.` : `${get(spec.id).name} left out: nothing suitable at this gym.`);
+  if (added.length) notes.push(`Added to keep the session balanced: ${added.join(', ')}.`);
+  for (const { spec, id } of ordered) {
+    const orig = get(spec.id);
+    if (id !== spec.id) (avoid.has(spec.id) ? limitSwaps : swaps).push(`${orig.name} → ${get(id).name}`);
     const e = getExercise(id, custom);
     const it = buildItem(e, profile, history, false, ['Part of your Upper/Lower programme'], e.primary[0]);
     // A swap may be a different kind of exercise (e.g. timed), so only keep the rep range when units match.
-    if ((e.load === 'time') === (orig.load === 'time') && e.load !== 'cardio') { it.repMin = spec.repMin; it.repMax = spec.repMax; }
+    if (spec.repMin && (e.load === 'time') === (orig.load === 'time') && e.load !== 'cardio') { it.repMin = spec.repMin; it.repMax = spec.repMax; }
     it.rest = spec.rest;
     it.rec = recommend(e, it.repMin, it.repMax, history, profile);
     const n = easy ? Math.min(2, spec.sets) : spec.sets;
     it.sets = Array.from({ length: n }, (_, k) => mkSet(k + 1, it.rec.weight, it.rec.targetReps || it.repMax));
     if (spec.ss) { groups[spec.ss] = groups[spec.ss] || []; groups[spec.ss].push(it); }
     exercises.push(it);
+  }
+  // Still short because little is allowed: one more set each, up to four.
+  if (out.length && exercises.length) for (const it of exercises) {
+    const plan = { exercises, warmup: { minutes: 5 }, cooldownOn: false };
+    if (estimatePlan(plan, custom).totalMin >= version * 0.7 || get(it.exId).load === 'cardio') break;
+    const n = it.sets.length; if (n < (easy ? 3 : 4)) it.sets.push(mkSet(n + 1, it.sets[0].weight, it.sets[0].targetReps));
   }
   if (limitSwaps.length) notes.push(`Swapped because of your limitation: ${limitSwaps.join(', ')}.`);
   if (!exercises.length) notes.push('No exercise fits these muscles with this gym and your limitations. Pick other muscles or another gym.');

@@ -30,9 +30,12 @@ js/engine/           pure logic, no DOM (unit-testable)
   review.js          weekly review: sets vs target, improvements, focus
   plates.js          plate loading maths
   coach.js           rule-based EN/ID intent parser
+  injury.js          finds injuries and pain in a chat message (EN/ID)
+  answers.js         built-in answers and exercise lookup for the coach
 js/integrations/wearables.js  adapter interface for future Apple Health / Health Connect / WHOOP / Fitbit / Garmin
 js/ui/               screens
 tests/v13.mjs        end-to-end checks for limitations and private defaults
+tests/v14.mjs        coach injuries and questions, balanced programme under limitations
 tests/v12.mjs        end-to-end checks for the movement pictures
 tests/v11.mjs        end-to-end checks for version 1.1, including upgrading v1.0 data
 tests/scenarios.mjs  end-to-end checks of the 9 required scenarios (Playwright)

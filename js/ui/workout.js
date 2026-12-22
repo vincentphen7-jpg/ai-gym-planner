@@ -4,7 +4,7 @@ import { T, ML, EQUIP_LABEL } from '../i18n.js';
 import { thumb } from './demo.js';
 import { esc, S, on, W, wNum, ex, chips, modal, closeModal, toast, $, $$, dateLabel } from './common.js';
 import { bodyMap } from './bodymap.js';
-import { DURATIONS, CATEGORIES, alternatives, replaceInPlan, buildItem, mkSet, expandMuscles, limitedIds } from '../engine/generator.js';
+import { DURATIONS, CATEGORIES, fam, alternatives, replaceInPlan, buildItem, mkSet, expandMuscles, limitedIds } from '../engine/generator.js';
 import { recoveryMap, STATUS_COLORS } from '../engine/recovery.js';
 import { SPLITS, generateWeek, programmeWeekPlan, recommendedSplit, sessionName } from '../engine/weekly.js';
 import { LIMITS } from '../engine/limits.js';
@@ -109,6 +109,7 @@ export function renderPlan() {
     <p class="mute small">${T('Warm-up')} ${Math.round(est.warmMin)}' · ${T('Working')} ${Math.round(est.workMin)}' · ${T('Rest')} ${Math.round(est.restMin)}' · ${T('transitions')} ${Math.round(est.transMin)}'${p.cooldownOn ? ` · ${T('Cooldown')} ${Math.round(est.coolMin)}'` : ''}</p>
     <p class="mute small">${p.muscles.map(ML).join(' · ')} · ${esc(store.activeGym().name)}</p>
     ${(p.notes || []).map(n => `<p class="note">${esc(T(n))}</p>`).join('')}
+    ${p.protect?.injuries.some(k => !S().profile.injuries.includes(k)) ? `<p class="note">🛡 ${T('Protected in this workout only: {0}.', p.protect.injuries.filter(k => !S().profile.injuries.includes(k)).map(k => T(LIMITS[k].label)).join(', '))}</p>` : ''}
     ${blockedIn(p).length ? `<div class="note warnnote"><p>⚠ ${T('{0} exercises in this plan use a body part you limited.', blockedIn(p).length)}</p><button class="btn small" data-a="swapLimited">${T('Swap or remove them')}</button></div>` : ''}
     <button class="btn big full" data-a="startDraft" ${p.exercises.some(i => !i.skipped) ? '' : 'disabled'}>▶ ${T('Start workout')}</button>
   </section>
@@ -119,12 +120,14 @@ export function renderPlan() {
   <p class="mute small">* ${T('Calories are estimates.')}</p>`;
 }
 
-const blockedIn = p => { const s = S(), bad = limitedIds(s.profile, s.customExercises); return p.exercises.filter(i => !i.skipped && bad.has(i.exId)); };
+const blockedIn = p => { const s = S(), bad = limitedIds(wf.profileFor(p), s.customExercises); return p.exercises.filter(i => !i.skipped && bad.has(i.exId)); };
 // Old plans, templates and repeated workouts can predate a limitation.
 on('swapLimited', () => {
+  const cur = S().draft;
+  if (cur.prog) { wf.programme(cur.prog, cur.version, cur.protect); toast(T('Plan updated')); return go(); } // rebuilt as a balanced session
   savePlan('draft', p => { for (const it of blockedIn(p)) {
-    const alt = alternatives(it.exId, 'preference', { ...wf.ctx(), plan: p }, 1)[0];
-    if (alt) replaceInPlan(p, it.uid, alt.ex.id, wf.ctx()); else p.exercises = p.exercises.filter(x => x.uid !== it.uid);
+    const alt = alternatives(it.exId, 'preference', wf.planCtx(p), 40).find(a => !p.exercises.some(x => x !== it && fam(ex(x.exId)) === fam(a.ex)));
+    if (alt) replaceInPlan(p, it.uid, alt.ex.id, wf.planCtx(p)); else p.exercises = p.exercises.filter(x => x.uid !== it.uid);
   } wf.refreshWarmup(p); });
   toast(T('Plan updated')); go();
 });
@@ -157,7 +160,7 @@ export function planCard(it, i, p, mode) {
         <b>${esc(e.name)}</b>
         <span class="mute small">${e.primary.map(ML).join(', ')}${e.secondary.length ? ' · ' + e.secondary.slice(0, 3).map(ML).join(', ') : ''}</span>
         <span class="pc-sum">${setSummary(it)} · ${T('Rest')} ${it.rest}s${est ? ` · ~${Math.round(est / 60)}'` : ''}${mode === 'active' ? ` · ${done}/${it.sets.length}` : ''}</span>
-        <span class="tags">${S().exNotes[it.exId] ? `<i class="tag">📌 ${esc(S().exNotes[it.exId])}</i>` : ''}${limitedIds(S().profile, S().customExercises).has(it.exId) ? `<i class="tag warn">⚠ ${T('Not advised with your limitation')}</i>` : ''}${it.supersetId ? `<i class="tag">${T('Superset')}</i>` : ''}${it.dropSet ? `<i class="tag">${T('Drop set')}</i>` : ''}${it.skipped ? `<i class="tag">${T('Skip')}</i>` : ''}${rec.action === 'increase' && rec.suggestedWeight ? '<i class="tag lime">↑</i>' : ''}${e.mech === 'c' ? `<i class="tag dim">${T('compound')}</i>` : ''}</span>
+        <span class="tags">${S().exNotes[it.exId] ? `<i class="tag">📌 ${esc(S().exNotes[it.exId])}</i>` : ''}${limitedIds(wf.profileFor(p), S().customExercises).has(it.exId) ? `<i class="tag warn">⚠ ${T('Not advised with your limitation')}</i>` : ''}${it.supersetId ? `<i class="tag">${T('Superset')}</i>` : ''}${it.dropSet ? `<i class="tag">${T('Drop set')}</i>` : ''}${it.skipped ? `<i class="tag">${T('Skip')}</i>` : ''}${rec.action === 'increase' && rec.suggestedWeight ? '<i class="tag lime">↑</i>' : ''}${e.mech === 'c' ? `<i class="tag dim">${T('compound')}</i>` : ''}</span>
       </button>
       <div class="updown"><button data-a="move" data-uid="${it.uid}" data-d="-1" data-mode="${mode}" aria-label="Move up">▲</button><button data-a="move" data-uid="${it.uid}" data-d="1" data-mode="${mode}" aria-label="Move down">▼</button></div>
     </div>
@@ -217,8 +220,8 @@ on('undoPlan', () => { if (!lastUndo) return; const { mode, plan } = lastUndo; i
 on('acceptW', el => { savePlan(el.dataset.mode, p => { const it = item(p, el.dataset.uid); const w = it.rec.suggestedWeight; it.sets.forEach(s => { if (!s.done && s.type !== 'warmup') { s.weight = w; delete s.typed?.w; } }); it.rec = { ...it.rec, suggestedWeight: null, reason: `Weight set to ${w} kg. Aim for ${it.repMin}+ reps.` }; }); go(); });
 on('info', el => openExercise(el.dataset.id));
 on('startDraft', () => { wf.startFromDraft(); go('active'); });
-on('regen', () => { const p = S().draft; if (p.prog) wf.programme(p.prog, p.version); else wf.generate({ minutes: p.minutes, category: p.category, muscles: p.category === 'custom' || p.category === 'ai' ? p.muscles : [], cooldownOn: p.cooldownOn, seed: Date.now() }); go(); });
-on('saveTpl', () => { const p = deepClone(S().draft); store.update(st => { st.templates.unshift({ ...p, id: uid('tpl'), savedAt: Date.now() }); }); toast(T('Template saved')); });
+on('regen', () => { const p = S().draft; if (p.prog) wf.programme(p.prog, p.version, p.protect); else wf.generate({ protect: p.protect, minutes: p.minutes, category: p.category, muscles: p.category === 'custom' || p.category === 'ai' ? p.muscles : [], cooldownOn: p.cooldownOn, seed: Date.now() }); go(); });
+on('saveTpl', () => { const p = deepClone(S().draft); store.update(st => { delete p.protect; st.templates.unshift({ ...p, id: uid('tpl'), savedAt: Date.now() }); }); toast(T('Template saved')); });
 
 // Drag & drop reordering with pointer events (works with touch and mouse).
 let drag = null;
@@ -251,7 +254,7 @@ export function openReplace(uidv, mode, reason = null) {
   const p = planOf(mode); const it = item(p, uidv); if (!it) return;
   rep = { uid: uidv, mode, reason, remember: rep?.remember ?? false };
   const e = ex(it.exId);
-  const alts = reason ? alternatives(it.exId, reason, { ...wf.ctx(), plan: p }) : [];
+  const alts = reason ? alternatives(it.exId, reason, wf.planCtx(p)) : [];
   modal(`<h2>${T('Replace exercise')}</h2><p class="mute">${esc(e.name)}</p>
     <p class="lbl">${T('Why are you replacing it?')}</p>
     ${chips(REASONS.map(([k, l]) => [k, T(l)]), { name: 'reason', selected: reason, action: 'repReason' })}
@@ -278,7 +281,7 @@ export function openAdd(mode) {
 }
 function addResults() {
   const s = S(); const eq = gymEquipSet(store.activeGym()); const q = addQ.toLowerCase();
-  const bad = limitedIds(s.profile, s.customExercises);
+  const bad = limitedIds(wf.profileFor(planOf(addMode)), s.customExercises);
   return allExercises(s.customExercises).filter(e => canDo(e, eq) && (!q || e.name.toLowerCase().includes(q) || e.primary.some(m => m.includes(q) || ML(m).toLowerCase().includes(q)))).slice(0, 40)
     .map(e => `<button class="rowlink" data-a="addPick" data-id="${e.id}">${thumb(e.id)}<div><b>${esc(e.name)}</b><p class="mute small">${e.primary.map(ML).join(', ')}${bad.has(e.id) ? ` · <span class="warn">⚠ ${T('Not advised with your limitation')}</span>` : ''}</p></div><span>+</span></button>`).join('') || `<p class="mute">${T('No matches')}</p>`;
 }
