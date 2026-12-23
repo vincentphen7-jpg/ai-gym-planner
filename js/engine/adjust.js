@@ -69,7 +69,7 @@ export function fitRemaining(a, minutes, ctx, now = Date.now()) {
   const cur = a.exercises[a.cur];
   const tune = () => {
     if (ctx.profile?.defaultRest) return;
-    const l = open().filter(i => !i.manual && i.rest); l.forEach(i => { i.restBase ??= i.rest; i.rest = i.restBase; });
+    const l = open().filter(i => !i.manual && !i.ownRest && i.rest); l.forEach(i => { i.restBase ??= i.rest; i.rest = i.restBase; });
     const at = sec(), off = target - at; if (!l.length || Math.abs(off) < 20) return;
     l.forEach(i => { i.rest = i.restBase * 2; }); const slot = sec() - at;
     const f = slot > 0 ? clamp(1 + off / slot, 0.75, 1.35) : 1;

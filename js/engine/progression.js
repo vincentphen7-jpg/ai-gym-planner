@@ -32,7 +32,7 @@ export function startingWeight(ex, profile) {
   if (ex.load === 'wbw') return 0;
   if (!ex.ratio || ['bw', 'band', 'time', 'cardio'].includes(ex.load)) return null;
   const exp = { beginner: 0.55, intermediate: 0.9, advanced: 1.2 }[profile.experience] ?? 0.7;
-  const g = profile.gender === 'female' ? 0.65 : 1;
+  const g = { female: 0.65, male: 1 }[profile.gender] ?? 0.8; // not said: in between
   return roundLoad(ex.ratio * (profile.weight || 75) * exp * g, ex.load);
 }
 
@@ -130,7 +130,7 @@ export function exerciseRecords(exId, history, custom = [], bw = 75) {
   for (const h of exerciseHistory(exId, history)) {
     for (const s of h.sets) {
       const w = +s.weight || 0, r = +s.reps || 0;
-      if (w > 0 && (!rec.maxWeight || w > rec.maxWeight.value)) rec.maxWeight = { value: w, reps: r, date: h.date };
+      if (w > 0 && (!rec.maxWeight || w > rec.maxWeight.value || (w === rec.maxWeight.value && r > rec.maxWeight.reps))) rec.maxWeight = { value: w, reps: r, date: h.date };
       const e = e1rm(w, r);
       if (e > 0 && (!rec.maxE1rm || e > rec.maxE1rm.value)) rec.maxE1rm = { value: e, date: h.date };
       if (!rec.maxReps || r > rec.maxReps.value) rec.maxReps = { value: r, weight: w, date: h.date };

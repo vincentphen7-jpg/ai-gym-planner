@@ -1,7 +1,7 @@
 // App shell: routing, navigation, theme, offline/PWA wiring.
 import * as store from './store.js';
 import { setLang, T } from './i18n.js';
-import { bindGlobal, S, $, closeModal, on, toast } from './ui/common.js';
+import { bindGlobal, S, $, closeModal, on, toast, undoRemoved } from './ui/common.js';
 import { renderHome } from './ui/home.js';
 import { renderGenerator, renderPlan, renderWeek, renderTemplates, renderProgramme } from './ui/workout.js';
 import { renderLibrary } from './ui/library.js';
@@ -13,12 +13,15 @@ import { renderSummary } from './ui/summary.js';
 import { renderProgress } from './ui/progress.js';
 import { renderCoach, scrollEnd } from './ui/coach.js';
 import { renderProfile } from './ui/profile.js';
+import { isNew, renderWelcome } from './ui/welcome.js';
+import { noteError } from './ui/report.js';
+import { watchKeyboard } from './ui/keyboard.js';
 import { localDate } from './engine/util.js';
 import { downloadText } from './ui/common.js';
 
 const VIEWS = {
   home: renderHome, workout: renderGenerator, plan: renderPlan, week: renderWeek, library: renderLibrary, templates: renderTemplates,
-  programme: renderProgramme, review: renderReview, active: renderActive, summary: renderSummary, progress: renderProgress, coach: renderCoach, profile: renderProfile,
+  programme: renderProgramme, review: renderReview, active: renderActive, summary: renderSummary, progress: renderProgress, coach: renderCoach, profile: renderProfile, welcome: renderWelcome,
 };
 const TAB_OF = { home: 'home', summary: 'home', workout: 'workout', plan: 'workout', week: 'workout', library: 'workout', templates: 'workout', programme: 'workout', review: 'progress', active: 'workout', progress: 'progress', coach: 'coach', profile: 'profile' };
 const NAV = [['home', 'Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'], ['workout', 'Workout', 'M2 9h3v6H2zM19 9h3v6h-3zM6 6h3v12H6zM15 6h3v12h-3zM9 11h6v2H9z'], ['progress', 'Progress', 'M4 20V10M10 20V4M16 20v-7M22 20H2'], ['coach', 'AI Coach', 'M4 5h16v11H8l-4 4z'], ['profile', 'Profile', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0']];
@@ -32,12 +35,13 @@ export function go(to) {
 function render() {
   const r = (location.hash.slice(1) || 'home');
   route = VIEWS[r] ? r : 'home';
+  if (route === 'home' && isNew(S())) { history.replaceState(null, '', '#welcome'); route = 'welcome'; }
   const main = $('#main');
   const same = main.dataset.route === route;
   const y = same ? window.scrollY : 0;
   const focusId = document.activeElement?.id;
   try { main.innerHTML = VIEWS[route](); }
-  catch (e) { console.error(e); main.innerHTML = `<section class="card"><h2>Something went wrong</h2><p class="mute">${String(e.message).replace(/</g, '&lt;')}</p><a class="btn" href="#home">Home</a></section>`; }
+  catch (e) { console.error(e); noteError(e); main.innerHTML = `<section class="card"><h2>${T('Something went wrong')}</h2><p class="mute">${T('Your data is still saved.')}</p><p class="mute small">${String(e.message).replace(/[<&]/g, '')}</p><div class="row wrap"><a class="btn" href="#home">${T('Home')}</a><button class="btn ghost" data-a="report">${T('Report a problem')}</button></div></section>`; }
   main.dataset.route = route;
   document.body.dataset.route = route;
   renderNav(); renderRest();
@@ -67,6 +71,7 @@ let waiting = null, reloading = false;
 export const updateReady = () => !!waiting;
 const offer = () => { if (waiting && !S().active) toast(T('A new version is ready'), { a: 'reloadApp', label: T('Update') }); };
 function found(w) { waiting = w; offer(); if (route === 'home' || route === 'profile') render(); }
+on('undoDel', () => { if (undoRemoved()) { toast(T('It is back')); render(); } });
 on('reloadApp', () => {
   if (S().active) { toast(T('Finish your workout first. The update waits.')); return; }
   store.flush(); reloading = true;
@@ -120,7 +125,7 @@ async function boot() {
   setLang(S().settings.lang);
   applyTheme();
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
-  bindGlobal(); syncWeekPlan();
+  bindGlobal(); watchKeyboard(); syncWeekPlan();
   window.addEventListener('hashchange', () => { closeModal(); render(); });
   window.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
   render(); showHealth();

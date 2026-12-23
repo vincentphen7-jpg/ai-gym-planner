@@ -41,7 +41,7 @@ ok('A saved profile survives the new defaults', Object.entries(old.profile).ever
 ok('No setup prompt for existing users', await p.locator('[data-a=setupDone]').count() === 0);
 
 await p.evaluate(() => { localStorage.clear(); window.__gym.store.reset(); }); await hash('workout'); await hash('home');
-ok('New users are asked to set up', await p.locator('[data-a=setupDone]').count() === 1); await shot('home-new');
+ok('New users are asked to set up', await p.locator('.welcome').count() === 1); await shot('home-new'); await p.click('[data-a=wSkip]'); await p.waitForTimeout(200);
 await hash('programme'); await p.locator('[data-a=progOpen]').nth(2).click(); await p.waitForTimeout(200); // Lower A
 await hash('profile'); await p.click('#limits [data-v=knee]'); await p.waitForTimeout(100); s = await S();
 ok('New limitation starts at "Avoid completely"', s.profile.injuries.join() === 'knee' && s.profile.limitLevel.knee === 'full'); await shot('limits', '#limits details');

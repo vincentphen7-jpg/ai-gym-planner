@@ -21,7 +21,7 @@ await p.goto(new globalThis.URL('manifest.webmanifest', URL).href); await p.eval
 await test('upgrade', async () => { const s = await S(); ok('Upgrade keeps v1.0 data', s.history.length === old.history.length && s.templates.length === old.templates.length && s.history[0].summary.stats.totalVolume === old.history[0].summary.stats.totalVolume && Array.isArray(s.measurements) && !!s.backup, `${s.history.length} workouts, ${s.templates.length} template`);
   for (const r of ['home', 'summary', 'progress', 'review', 'templates', 'week', 'programme', 'profile', 'library', 'coach']) { await hash(r); if (await p.getByText('Something went wrong').count()) ok('screen ' + r, false); } });
 
-const reset = async () => { await p.evaluate(() => { localStorage.clear(); window.__gym.store.reset(); }); await hash('home'); };
+const reset = async () => { await p.evaluate(() => { localStorage.clear(); window.__gym.store.reset(); window.__gym.store.update(s => { s.profile.setup = true; }); }); await hash('home'); };
 await test('programme', async () => {
   await reset(); await shot('home'); await hash('programme'); await shot('programme');
   await click('[data-a=progFollow]'); let s = await S();

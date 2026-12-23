@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.7.0
+First start, quicker logging, a better rest timer, deeper progress and more safety.
+
+### Added
+- First start: a few short screens (language, units, about you, training, gym, limitations). Everything can be skipped, a backup can be restored from there, and existing data is never touched. Open them again from Profile.
+- Duplicate a gym. Deleting a gym, template or own exercise can be undone.
+- During a set: copy the set before (or last time) with one tap, choose the weight buttons, see the next exercise, remove a set that is not done.
+- Rest timer: pause it on its own, change the rest of one exercise and let the app remember it, an optional message when the rest is over. Coming back late, the app says how long ago the rest ended.
+- Progress: 6 months, workouts per month, weeks on target, comparison with the period before.
+- Full history per exercise. It says apart: more weight, more repetitions, higher estimated strength, more volume, held, lower. Another gym's machine is not compared.
+- Report a problem: copy, share, or a public GitHub form. Nothing is sent by itself, and technical details hold no personal data.
+- Privacy and help in Profile.
+
+### Changed
+- A field stays above the phone's keyboard while you type.
+- Numbers have limits; a value that cannot be right is corrected, with a message.
+- Gender is optional. Without it, starting weights and heart-rate calories lie in between.
+- The heaviest set in the records is the one with the most repetitions at that weight.
+- Content Security Policy: only the app's own files can run.
+
+### Fixed
+- "Back" as a button was translated as the muscle in Indonesian.
+- The last label of a chart was cut off.
+
 ## 1.6.1
 ### Changed
 - New home screen icon: a tilted dumbbell in the app's own colours.

@@ -1,6 +1,6 @@
 import * as store from '../store.js';
 import { T, ML, EQUIP_LABEL } from '../i18n.js';
-import { esc, S, on, ex, modal, closeModal, toast, $, chips } from './common.js';
+import { esc, S, on, ex, modal, closeModal, toast, removed, $, chips } from './common.js';
 import { allExercises, canDo, details, MUSCLES, EQUIPMENT, PATTERNS, getExercise } from '../data/exercises.js';
 import { gymEquipSet, alternatives, buildItem, limitedIds } from '../engine/generator.js';
 import { exerciseRecords } from '../engine/progression.js';
@@ -59,7 +59,7 @@ export function openExercise(id) {
     <label class="setup"><span>📌 ${T('Machine setup')}</span><input value="${esc(s.exNotes[id] || '')}" placeholder="${T('e.g. seat 4, handles 2')}" maxlength="120" data-c="exSetup" data-id="${id}"></label>
     <dl class="facts"><dt>${T('Primary')}</dt><dd>${e.primary.map(ML).join(', ')}</dd><dt>${T('Secondary')}</dt><dd>${e.secondary.map(ML).join(', ') || '–'}</dd><dt>${T('Equipment')}</dt><dd>${esc(e.equip.map(g => g.map(x => EQUIP_LABEL[x] || x).join(` ${T('or')} `)).join(' + '))}</dd>
     </dl>
-    ${rec?.maxReps ? `<h3>${T('Your progress')}</h3>${progressCard(id)}` : ''}
+    ${rec?.maxReps ? `<h3>${T('Your progress')}</h3>${progressCard(id)}<button class="btn small ghost" data-a="exHist" data-id="${id}">${T('Full history')}</button>` : ''}
     <h3>${T('Instructions')}</h3><ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
     <h3>${T('Muscles worked')}</h3><div class="demo">${exerciseDiagram(e, [T('Front'), T('Back')])}<p class="mute small">${T('Bright = primary, soft = secondary.')}</p></div>
     <h3>${T('Breathing')}</h3><p>${esc(d.breathing)}</p>
@@ -71,7 +71,7 @@ export function openExercise(id) {
 on('prefEx', el => { const id = el.dataset.id; store.update(st => { const p = st.profile; p.preferred = p.preferred.includes(id) ? p.preferred.filter(x => x !== id) : [...p.preferred, id]; p.disliked = p.disliked.filter(x => x !== id); }); openExercise(id); });
 on('dislikeEx', el => { const id = el.dataset.id; store.update(st => { const p = st.profile; p.disliked = p.disliked.includes(id) ? p.disliked.filter(x => x !== id) : [...p.disliked, id]; p.preferred = p.preferred.filter(x => x !== id); }); openExercise(id); });
 on('addToPlan', el => { closeModal(); const mode = S().active ? 'active' : 'draft'; import('./workout.js').then(m => { m.openAdd(mode); setTimeout(() => document.querySelector(`[data-a="addPick"][data-id="${el.dataset.id}"]`)?.click(), 30); }); });
-on('delCustom', el => { store.update(st => { st.customExercises = st.customExercises.filter(x => x.id !== el.dataset.id); }); closeModal(); go(); });
+on('delCustom', el => { const e = S().customExercises.find(x => x.id === el.dataset.id); if (!e) return; store.update(st => { st.customExercises = st.customExercises.filter(x => x.id !== e.id); }); closeModal(); go(); removed(T('{0} deleted', e.name), () => store.update(st => { st.customExercises.push(e); })); });
 
 on('newEx', () => {
   modal(`<h2>${T('Create custom exercise')}</h2><form data-s="saveCustom" class="form">

@@ -73,7 +73,7 @@ export function buildProgrammePlan(day, version, ctx) {
     const it = buildItem(e, profile, history, false, ['Part of your Upper/Lower programme'], e.primary[0]);
     // A swap may be a different kind of exercise (e.g. timed), so only keep the rep range when units match.
     if (spec.repMin && (e.load === 'time') === (orig.load === 'time') && e.load !== 'cardio') { it.repMin = spec.repMin; it.repMax = spec.repMax; }
-    it.rest = it.restBase = spec.rest;
+    if (!it.ownRest) it.rest = it.restBase = spec.rest;
     it.rec = recommend(e, it.repMin, it.repMax, history, profile, { now });
     const n = easy ? Math.min(2, spec.sets) : spec.sets;
     it.sets = Array.from({ length: n }, (_, k) => mkSet(k + 1, it.rec.weight, targetFor(it.rec, k, it.repMax)));

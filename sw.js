@@ -1,5 +1,5 @@
 // Offline-first service worker: the whole app is stored at install and always served from one version.
-const VERSION = 'gym-v1.6.1'; // same number as js/version.js
+const VERSION = 'gym-v1.7.0'; // same number as js/version.js
 // Pictures have their own cache, so an app update does not download them again. Rename it when pictures change.
 const MEDIA = 'gym-media-1';
 // Caches of this app only. Other apps on the same address (GitHub Pages shares it between repositories) are left alone.
@@ -56,6 +56,14 @@ const ASSETS = [
   "js/idb.js",
   "js/version.js",
   "js/ui/start.js",
+  "js/first-paint.js",
+  "js/boot-check.js",
+  "js/engine/trend.js",
+  "js/ui/exhistory.js",
+  "js/ui/keyboard.js",
+  "js/ui/notify.js",
+  "js/ui/report.js",
+  "js/ui/welcome.js",
   "js/ui/recovery.js",
   "js/ui/exercise.js",
   "js/workflow.js",
@@ -91,6 +99,11 @@ self.addEventListener('fetch', e => {
       return res;
     } catch { return (req.mode === 'navigate' && await cache.match('./index.html')) || Response.error(); }
   })());
+});
+// A tap on "Rest is over" brings the app back.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => l.length ? l[0].focus() : self.clients.openWindow('./#active')));
 });
 self.addEventListener('message', e => {
   if (e.data === 'update') { e.waitUntil(self.skipWaiting()); return; }

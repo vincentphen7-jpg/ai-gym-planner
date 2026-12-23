@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 globalThis.document = { documentElement: {} };
 const { T, setLang } = await import('../js/i18n.js'); setLang('id');
-const root = new URL('../', import.meta.url).pathname, SAME = new Set(['Volume', 'Set', 'Sets', 'Total', 'Superset', 'OK', 'Smith', 'Barbell', 'Dumbbell', 'AI Coach', 'Drop', 'Drop set', 'Edit', 'Edit set', 'Split', 'Target', 'Generator', 'Compound', 'compound', 'Back-off', 'band', '2-digit']);
+const root = new URL('../', import.meta.url).pathname, SAME = new Set(['Volume', 'Set', 'Sets', 'Total', 'Superset', 'OK', 'Smith', 'Barbell', 'Dumbbell', 'AI Coach', 'Drop', 'Drop set', 'Edit', 'Edit set', 'Split', 'Target', 'Generator', 'Compound', 'compound', 'Back-off', 'band', '2-digit', 'AI Gym Planner', 'English', 'Bahasa Indonesia']);
 const files = ['js/app.js', 'js/engine/validate.js', 'js/engine/recovery.js', ...fs.readdirSync(root + 'js/ui').map(f => 'js/ui/' + f)], miss = new Set();
 const check = s => { if (/[a-z]{3}/.test(s) && !SAME.has(s) && T(s) === s) miss.add(s); };
 const un = s => s.replace(/\\(.)/g, '$1');

@@ -142,7 +142,8 @@ export function estimateSession(session, { weightKg = 75, custom = [], intensity
   const hr = +wearable?.avgHR || 0;
   if (hr >= 60 && hr <= 220 && L.total > 0) {
     const age = +profile.age || 30;
-    const perMin = profile.gender === 'female' ? (-20.4022 + 0.4472 * hr - 0.1263 * kg + 0.074 * age) / 4.184 : (-55.0969 + 0.6309 * hr + 0.1988 * kg + 0.2017 * age) / 4.184;
+    const f = (-20.4022 + 0.4472 * hr - 0.1263 * kg + 0.074 * age) / 4.184, m = (-55.0969 + 0.6309 * hr + 0.1988 * kg + 0.2017 * age) / 4.184;
+    const perMin = { female: f, male: m }[profile.gender] ?? (f + m) / 2; // not said: the average of both
     const byHR = perMin * L.total;
     // The heart-rate formula was made for steady cardio. Evidence for lifting is mixed, so there it only shares the estimate.
     if (byHR > resting) { app = L.rows.length && L.rows.every(r => isCardio(r.ex)) ? byHR : (byHR + met) / 2; source = 'heart rate'; }

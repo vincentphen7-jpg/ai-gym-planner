@@ -40,7 +40,7 @@ on('startFinish', () => {
 on('startDiscard', () => {
   const n = wf.doneCount(S().active);
   modal(`<h2>${T('Discard')}?</h2><p>${n ? T('{0} done sets will be deleted. This cannot be undone.', n) : T('This workout will not be saved.')}</p>
-    <div class="row wrap"><button class="btn danger" data-a="startDiscardGo">${T('Discard and start new')}</button><button class="btn ghost" data-a="startBack">${T('Back')}</button></div>`);
+    <div class="row wrap"><button class="btn danger" data-a="startDiscardGo">${T('Discard and start new')}</button><button class="btn ghost" data-a="startBack">${T('Go back')}</button></div>`);
 });
 on('startBack', () => { if (S().active) ask(); else stop(); });
 on('startDiscardGo', () => { const make = next; if (!make) return; stop(); wf.discardActive(); launch(make); });

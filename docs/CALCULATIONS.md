@@ -49,6 +49,22 @@ The lifting values follow the [2024 Adult Compendium of Physical Activities](htt
 - Estimated 1RM (Epley) = weight × (1 + repetitions ÷ 30), with repetitions capped at 15; one repetition is the weight itself.
 - Records are worked out from the logged sets, so editing or deleting a workout corrects them.
 
+## Comparing sessions (`trend.js`)
+One session of an exercise is compared with the one before it.
+
+| Said | When |
+|---|---|
+| More weight | The heaviest set is heavier (less assistance on assisted machines) |
+| More repetitions | Same top weight, with a better best set, or more in total over the same number of sets |
+| Higher estimated strength | Estimated 1RM more than 1% higher |
+| More volume | More than 3% higher. Shown on its own, because it is not proof of muscle growth |
+| Lower / Held | None of the above; lower when estimated 1RM is more than 3% down |
+| Not compared | Machine or cable weights from another gym |
+
+**Weeks on target** run Monday to Sunday and count days with a workout against the lowest number of training days chosen. The running week does not break a row.
+
+**Gender not said.** The starting weight uses 0.8 (between 0.65 and 1), and the heart rate formula uses the average of both.
+
 ## Next-time advice (`progression.js`)
 Looks only at the same exercise. Machine and cable weights from another gym are not compared. The first rule that fits is used:
 

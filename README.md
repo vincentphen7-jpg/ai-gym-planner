@@ -13,6 +13,7 @@ index.html, manifest.webmanifest, sw.js, icons/
 css/app.css          the look: colour tiles, light, dark and AMOLED
 fonts/               Plus Jakarta Sans (SIL Open Font License, see fonts/OFL.txt)
 js/app.js            routing, nav, theme, service worker
+js/first-paint.js, js/boot-check.js   run before the app: theme, and a message when it cannot start
 js/version.js        the version number (keep sw.js the same)
 js/store.js          saving, migration, restore points, backup, import, CSV/JSON export
 js/idb.js            the second copy in IndexedDB
@@ -33,13 +34,14 @@ js/engine/           pure logic, no DOM (unit-testable)
   calories.js        time ledger and MET-based estimates (+ optional heart rate / wearable)
   weekly.js          2–6 day splits, missed-session rescheduling
   programme.js       the built-in Upper/Lower programme → plan (data in js/data/programme.js)
+  trend.js           compares sessions of an exercise; weeks on target
   review.js          weekly review: sets vs target, improvements, focus
   plates.js          plate loading maths
   coach.js           rule-based EN/ID intent parser
   injury.js          finds injuries and pain in a chat message (EN/ID)
   answers.js         built-in answers and exercise lookup for the coach
 js/integrations/wearables.js  adapter interface for future Apple Health / Health Connect / WHOOP / Fitbit / Garmin
-js/ui/               screens
+js/ui/               screens (welcome.js first start, exhistory.js exercise history, report.js, notify.js, keyboard.js)
 tests/               see below
 docs/                CALCULATIONS.md (formulas), DATA.md (storage, migration, backup)
 CHANGELOG.md, ROADMAP.md
@@ -55,11 +57,14 @@ Need Node 22 and Playwright with Chromium. The browser tests expect the folder o
 | `i18n.mjs` | every text exists in Indonesian (no browser) |
 | `v16.mjs` | the 28 functional checks, migration from 1.0, damaged data |
 | `v16-offline.mjs` | offline, updates, full storage; `OLD=<folder of an older release>` adds the update from it |
-| `v16-layout.mjs` | seven screen sizes, both languages; `SHOTS=<folder>` saves screenshots |
+| `v16-layout.mjs` | seven screen sizes, both languages; `WIDTHS=320,390` picks some; `SHOTS=<folder>` saves screenshots |
+| `v17-engine.mjs` | comparing sessions, weeks on target, own rest times, limits on numbers (no browser) |
+| `v17.mjs` | everything new in 1.7; `CHROME=<path to a full Chrome>` adds the rest message |
 | `scenarios.mjs`, `v11`–`v15.mjs` | everything from earlier versions |
 
 ## Notes
 - This repository is public. Profile details, limitations and workouts live only in each user's browser storage; `defaultState()` must stay neutral.
+- The page has a Content Security Policy (`index.html`): no inline scripts, no other hosts.
 - Calories and recovery scores are estimates, not medical measurements.
 - Cloud sync is off by design (no account needed); use Profile → Data & backup.
 - 231 of 236 exercises have a movement picture (53 show a close variation and say so). Every exercise links to a video search. No videos are bundled.
