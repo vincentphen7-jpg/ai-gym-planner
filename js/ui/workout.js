@@ -2,7 +2,7 @@ import * as store from '../store.js';
 import * as wf from '../workflow.js';
 import { T, ML, EQUIP_LABEL } from '../i18n.js';
 import { thumb } from './demo.js';
-import { esc, S, on, W, wNum, ex, chips, modal, closeModal, toast, $, $$, dateLabel } from './common.js';
+import { esc, S, on, W, wNum, ex, chips, modal, closeModal, toast, removed, $, $$, dateLabel } from './common.js';
 import { bodyMap } from './bodymap.js';
 import { DURATIONS, CATEGORIES, fam, alternatives, replaceInPlan, buildItem, mkSet, expandMuscles, limitedIds } from '../engine/generator.js';
 import { recoveryMap, STATUS_COLORS } from '../engine/recovery.js';
@@ -172,7 +172,7 @@ export function planCard(it, i, p, mode) {
   const done = it.sets.filter(s => s.done).length;
   return `<li class="pcard${it.skipped ? ' skipped' : ''}${it.supersetId ? ' ss' : ''}" data-uid="${it.uid}">
     <div class="pc-top">
-      <button class="handle" aria-label="Drag to reorder" data-drag="${it.uid}">⋮⋮</button>
+      <button class="handle" aria-label="${T('Drag to reorder')}" data-drag="${it.uid}">⋮⋮</button>
       <button class="thumbbtn" data-a="info" data-id="${e.id}" aria-label="${T('How to do it')}: ${esc(e.name)}">${thumb(e.id)}</button>
       <button class="pc-main" data-a="toggleCard" data-uid="${it.uid}">
         <b>${esc(e.name)}</b>
@@ -180,7 +180,7 @@ export function planCard(it, i, p, mode) {
         <span class="pc-sum">${setSummary(it)} · ${T('Rest')} ${it.rest}s${est ? ` · ~${Math.round(est / 60)}'` : ''}${mode === 'active' ? ` · ${done}/${it.sets.length}` : ''}</span>
         <span class="tags">${S().exNotes[it.exId] ? `<i class="tag">📌 ${esc(S().exNotes[it.exId])}</i>` : ''}${limitedIds(wf.profileFor(p), S().customExercises).has(it.exId) ? `<i class="tag warn">⚠ ${T('Not advised with your limitation')}</i>` : ''}${it.supersetId ? `<i class="tag">${T('Superset')}</i>` : ''}${it.dropSet ? `<i class="tag">${T('Drop set')}</i>` : ''}${it.skipped ? `<i class="tag">${T('Skip')}</i>` : ''}${rec.action === 'increase' && rec.suggestedWeight ? '<i class="tag lime">↑</i>' : ''}${e.mech === 'c' ? `<i class="tag dim">${T('compound')}</i>` : ''}</span>
       </button>
-      <div class="updown"><button data-a="move" data-uid="${it.uid}" data-d="-1" data-mode="${mode}" aria-label="Move up">▲</button><button data-a="move" data-uid="${it.uid}" data-d="1" data-mode="${mode}" aria-label="Move down">▼</button></div>
+      <div class="updown"><button data-a="move" data-uid="${it.uid}" data-d="-1" data-mode="${mode}" aria-label="${T('Move up')}">▲</button><button data-a="move" data-uid="${it.uid}" data-d="1" data-mode="${mode}" aria-label="${T('Move down')}">▼</button></div>
     </div>
     ${isOpen ? `<div class="pc-body">
       <details ${mode === 'draft' ? 'open' : ''}><summary>${T('Why this exercise')}</summary><ul class="dots">${(it.reason || []).map(r => `<li>${esc(T(r))}</li>`).join('')}<li>${T('Intensity')}: RPE ${it.rpe?.join('–') || '7–8'}</li></ul>
@@ -190,7 +190,7 @@ export function planCard(it, i, p, mode) {
       ${it.sets.map((s, k) => `<tr class="${s.done ? 'done' : ''}"><td>${k + 1}</td><td><select data-c="setType" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" ${s.done ? 'disabled' : ''}>${SET_TYPES.map(([t, l]) => `<option value="${t}" ${s.type === t ? 'selected' : ''}>${T(l)}</option>`).join('')}</select></td>
         <td><input type="number" inputmode="decimal" step="0.5" value="${wNum(s.weight)}" data-c="setW" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" ${s.done ? 'disabled' : ''} aria-label="${T('Weight')}"></td>
         <td><input type="number" inputmode="numeric" value="${esc(s.targetReps)}" data-c="setR" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" ${s.done ? 'disabled' : ''} aria-label="${T('Target')}"></td>
-        <td>${s.done ? '✓' : `<button class="mini" data-a="delSet" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" aria-label="Remove set">−</button>`}</td></tr>`).join('')}
+        <td>${s.done ? '✓' : `<button class="mini" data-a="delSet" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" aria-label="${T('Remove set')}">−</button>`}</td></tr>`).join('')}
       </tbody></table>
       <div class="row wrap"><button class="btn small ghost" data-a="addSet" data-uid="${it.uid}" data-mode="${mode}">+ ${T('Add set')}</button>
         <label class="inline">${T('Rest')} <input type="number" inputmode="numeric" step="15" value="${it.rest}" data-c="setRest" data-uid="${it.uid}" data-mode="${mode}"> s</label></div>
@@ -259,6 +259,8 @@ document.addEventListener('pointermove', e => {
   drag.target = tgt ? tgt.dataset.uid : null;
   if (tgt) tgt.classList.add('drop-before'); else sibs[sibs.length - 1]?.classList.add('drop-after');
 });
+// The browser took the touch over (a call, a system gesture): put the card back.
+document.addEventListener('pointercancel', () => { if (drag) { drag = null; go(); } });
 document.addEventListener('pointerup', () => {
   if (!drag) return;
   const d = drag; drag = null;
@@ -347,7 +349,7 @@ on('wkPick', el => { wk[el.dataset.name] = el.dataset.name === 'days' ? +el.data
 on('wkGen', () => { const s = S(); const days = wk.days || ({ '2': 2, '3': 3, '4': 4, '4-5': 4, '5': 5, '6': 6 }[s.profile.freq] || 4); wk.preview = generateWeek({ split: wk.split || recommendedSplit(days), days }); go(); });
 on('wkSave', () => { store.update(st => { st.weekPlan = wk.preview; }); wk.preview = null; toast(T('Saved')); go(); });
 on('wkCancel', () => { wk.preview = null; go(); });
-on('wkClear', () => { store.update(st => { st.weekPlan = null; }); go(); });
+on('wkClear', () => { const w = S().weekPlan; store.update(st => { st.weekPlan = null; }); go(); removed(T('Weekly plan deleted'), () => store.update(st => { st.weekPlan ||= w; })); });
 on('weekStart', el => { if (el.dataset.prog) wf.programme(el.dataset.prog, S().profile.sessionMin || 45); else wf.generate({ minutes: S().profile.sessionMin || 45, category: el.dataset.cat }); go('plan'); });
 export function setWeekPreview(p) { wk.preview = p; }
 
@@ -384,4 +386,4 @@ export function renderTemplates() {
 const tpl = id => S().templates.find(x => x.id === id);
 on('tplStart', el => { const p = wf.repeatSession(tpl(el.dataset.id)); if (blockedIn(p).length) { wf.setDraft(p); go('plan'); return; } begin(() => p); });
 on('tplLoad', el => { wf.setDraft(wf.repeatSession(tpl(el.dataset.id))); go('plan'); });
-on('tplDel', el => { store.update(st => { st.templates = st.templates.filter(x => x.id !== el.dataset.id); }); go(); });
+on('tplDel', el => { const i = S().templates.findIndex(x => x.id === el.dataset.id), t = S().templates[i]; if (!t) return; store.update(st => { st.templates = st.templates.filter(x => x.id !== t.id); }); go(); removed(T('{0} deleted', T(t.name)), () => store.update(st => { st.templates.splice(i, 0, t); })); });

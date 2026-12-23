@@ -21,6 +21,12 @@ If `localStorage` is full, workouts live in IndexedDB only and the rest, the run
 
 **Going back:** Profile → Data & backup → Restore points → *Before the update* → Use → Replace.
 
+## Fields new in 1.7
+`profile.restFor` (own rest per exercise, in seconds), `settings.restNotify`, `settings.bigStep`. A missing field gets its starting value; no other data changes, so 1.6 can still open it. `profile.gender` may be `na` (not said). Whether the first-start screens appear depends on `profile.setup`, and never when there is a workout.
+
+## Limits on numbers
+Age 13–100, height 100–250 cm, body weight 25–350 kg, session 10–180 min, rest 15–600 s, waist 30–250 cm, arm 10–80 cm (`RANGE` in `validate.js`). Stored values outside them are brought back when the app opens.
+
 ## Damaged data
 Nothing is reset silently. Damaged text is kept as `gymplanner.v1.damaged`, the second copy is used when there is one, and a message says what happened. Single broken entries are left out and listed; the original can be downloaded.
 

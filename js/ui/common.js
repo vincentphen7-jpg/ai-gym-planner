@@ -55,6 +55,11 @@ export function toast(msg, action) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), action ? 5000 : 2400);
 }
 
+// Something was deleted: say so and offer to bring it back.
+let back = null;
+export function removed(msg, restore) { back = restore; toast(msg, { a: 'undoDel', label: T('Undo') }); }
+export const undoRemoved = () => { const f = back; back = null; f?.(); return !!f; };
+
 export function haptic(ms = 15) { try { if (S().settings.vibrate && navigator.vibrate) navigator.vibrate(ms); } catch {} }
 let actx;
 export function beep(times = 2) {
@@ -85,7 +90,7 @@ export function downloadText(filename, text, mime = 'text/plain') {
     const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   } catch {}
-  modal(`<h2>${esc(filename)}</h2><p class="mute">If the download didn't start, copy the text below and save it as a file.</p><textarea class="dump" readonly>${esc(text)}</textarea><button class="btn" data-a="copyDump">${T('Copy')}</button>`);
+  modal(`<h2>${esc(filename)}</h2><p class="mute">${T("If the download didn't start, copy the text below and save it as a file.")}</p><textarea class="dump" readonly>${esc(text)}</textarea><button class="btn" data-a="copyDump">${T('Copy')}</button>`);
 }
 on('copyDump', async () => { const t = $('.dump'); try { await navigator.clipboard.writeText(t.value); toast(T('Copied')); } catch { t.select(); } });
 

@@ -12,6 +12,7 @@ import { details } from '../data/exercises.js';
 import { planList, openReplace, openAdd } from './workout.js';
 import { go } from '../app.js';
 import { SET_TYPES } from './workout.js';
+import { clearRestNote, noteRestOver } from './notify.js';
 
 let showPlan = false;
 let wakeLock = null;
@@ -25,7 +26,7 @@ export function renderActive() {
   const it = a.exercises[a.cur];
   const e = it && ex(it.exId);
   const partner = it?.supersetId ? a.exercises.find(o => o !== it && o.supersetId === it.supersetId) : null;
-  const nextIdx = a.exercises.findIndex((o, i) => i !== a.cur && isOpen(o));
+  const later = a.exercises.findIndex((o, i) => i > a.cur && isOpen(o)), nextIdx = later >= 0 ? later : a.exercises.findIndex((o, i) => i !== a.cur && isOpen(o));
   const firstPending = it && !it.skipped ? it.sets.findIndex(s => !s.done) : -1;
   const prev = it?.rec?.prev, pending = firstPending >= 0 ? it.sets[firstPending] : null;
   const range = it && (it.repMin === it.repMax ? it.repMin : it.repMin + '–' + it.repMax);
@@ -48,11 +49,12 @@ export function renderActive() {
     <div class="bento">
       <section class="tile lilac setno"><b>${pending ? T('Set {0} of {1}', firstPending + 1, it.sets.length) : T(it.skipped ? 'Rest of this exercise skipped' : 'All sets done')}</b>
         <span class="pills" aria-hidden="true">${it.sets.map((s, k) => `<i class="${s.done ? 'on' : k === firstPending ? 'now' : ''}"></i>`).join('')}</span>
-        <span class="small">${T('Last time')} ${prev ? prev.sets.map(s => `${s.weight ? wNum(s.weight) + '×' : ''}${s.reps}`).join(', ') + (prev.sets.some(s => s.weight) ? ' ' + units() : '') : '–'}</span></section>
+        <span class="small">${T('Last time')} ${prev ? prev.sets.map(s => `${s.weight ? wNum(s.weight) + '×' : ''}${s.reps}`).join(', ') + (prev.sets.some(s => s.weight) ? ' ' + units() : '') : '–'}</span>${pending ? copyBtn(it, e, firstPending) : ''}</section>
       <section class="tile black" id="resttile" role="timer" data-rest="${it.rest}"></section>
     </div>
     ${pending ? `<button class="btn done-set" data-a="doneSet" data-uid="${it.uid}" data-k="${firstPending}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${T('Set done')}</button>`
       : nextIdx >= 0 ? `<button class="btn done-set" data-a="jump" data-i="${nextIdx}">${T('Next exercise')} →</button>` : `<button class="btn done-set" data-a="finishAsk">${T('Finish workout')}</button>`}
+    ${pending && nextIdx >= 0 ? `<p class="nextup"><span>${T('Next')}</span> <b>${esc(ex(a.exercises[nextIdx].exId)?.name || a.exercises[nextIdx].name)}</b></p>` : ''}
     ${pending ? setMore(it, e, pending, firstPending) : ''}
     <section class="card">
     <p class="mute small">${e.primary.map(ML).join(', ')}${e.secondary.length ? ' · ' + e.secondary.map(ML).join(', ') : ''}</p>
@@ -60,7 +62,7 @@ export function renderActive() {
     <label class="setup"><span>📌 ${T('Machine setup')}</span><input value="${esc(S().exNotes[it.exId] || '')}" placeholder="${T('e.g. seat 4, handles 2')}" maxlength="120" data-c="exSetup" data-id="${it.exId}"></label>
     <div class="setlist">${it.sets.map((s, k) => k === firstPending ? '' : setRow(it, e, s, k)).join('')}
     ${it.dropSet ? `<p class="mute small">${T('Drop set')}: ${T('after the last set, drop ~20–25% and go close to failure.')}</p>` : ''}</div>
-    <div class="row wrap"><button class="btn small ghost" data-a="addSet" data-uid="${it.uid}" data-mode="active">+ ${T('Add set')}</button><button class="btn small ghost" data-a="undoSet">↶ ${T('Undo last set')}</button><button class="btn small ghost" data-a="replace" data-uid="${it.uid}" data-mode="active">⇄ ${T('Replace')}</button><button class="btn small ghost" data-a="skipCur">${T(it.skipped ? 'Unskip' : it.sets.some(s => s.done) ? 'Skip the rest' : 'Skip')}</button>${canLoad(e) ? `<button class="btn small ghost" data-a="plates" data-uid="${it.uid}" data-mode="active">${T('Plates & warm-up')}</button>` : ''}</div>
+    <div class="row wrap"><button class="btn small ghost" data-a="addSet" data-uid="${it.uid}" data-mode="active">+ ${T('Add set')}</button>${it.sets.length > 1 && it.sets.some(s => !s.done) ? `<button class="btn small ghost" data-a="delSet" data-uid="${it.uid}" data-k="${it.sets.findLastIndex(s => !s.done)}" data-mode="active">− ${T('Remove set')}</button>` : ''}<button class="btn small ghost" data-a="undoSet">↶ ${T('Undo last set')}</button><button class="btn small ghost" data-a="replace" data-uid="${it.uid}" data-mode="active">⇄ ${T('Replace')}</button><button class="btn small ghost" data-a="skipCur">${T(it.skipped ? 'Unskip' : it.sets.some(s => s.done) ? 'Skip the rest' : 'Skip')}</button>${canLoad(e) ? `<button class="btn small ghost" data-a="plates" data-uid="${it.uid}" data-mode="active">${T('Plates & warm-up')}</button>` : ''}</div>
     <textarea class="notes" placeholder="${T('Notes for today')}" data-c="exNote" data-uid="${it.uid}">${esc(it.notes || '')}</textarea>
     <div class="row"><button class="btn ghost" data-a="navEx" data-d="-1" ${a.cur === 0 ? 'disabled' : ''}>‹ ${T('Prev')}</button><button class="btn ghost" data-a="navEx" data-d="1" ${a.cur >= a.exercises.length - 1 ? 'disabled' : ''}>${T('Next')} ›</button></div>
   </section></div>` : ''}
@@ -109,7 +111,7 @@ const typedAttr = (it, k) => f => `data-i="typed" data-uid="${it.uid}" data-k="$
 // The set you are doing now: one big tile for the weight and one for the reps.
 function setNow(it, e, s, k) {
   const typed = s.typed || {}, at = typedAttr(it, k), key = `${it.uid}-${k}`;
-  const ups = S().settings.steps.filter(v => v > 0).sort((x, y) => x - y), step = ups.find(v => v >= 2) ?? ups.at(-1) ?? 2.5;
+  const ups = S().settings.steps.filter(v => v > 0).sort((x, y) => x - y), step = +S().settings.bigStep || (ups.find(v => v >= 2) ?? ups.at(-1) ?? 2.5);
   const w = typed.w ?? wNum(s.weight), r = typed.r ?? s.reps;
   const big = (id, f, v, ph, label, name) => `<label><input type="number" inputmode="${f === 'w' ? 'decimal' : 'numeric'}" step="${f === 'w' ? 0.5 : 1}" id="${id}" class="${String(v || ph).length > 3 ? 'long' : ''}" ${at(f)} value="${esc(v)}" placeholder="${esc(ph)}" aria-label="${name}"><span>${label}</span></label>`;
   const pm = (a, v) => `<div class="pm"><button data-a="${a}" data-uid="${it.uid}" data-k="${k}" data-v="${-v}" aria-label="−${v}">−</button><button data-a="${a}" data-uid="${it.uid}" data-k="${k}" data-v="${v}" aria-label="+${v}">+</button></div>`;
@@ -118,11 +120,34 @@ function setNow(it, e, s, k) {
     <section class="tile pink">${big('r-' + key, 'r', r, s.targetReps, repsLabel(e), T('reps'))}${pm('stepR', 1)}</section>
   </div>`;
 }
+// One tap fills in the weight and reps of the set before, or of last time.
+function copyBtn(it, e, k) {
+  const c = wf.copySource(it, k); if (!c || c.reps === '' || c.reps == null) return '';
+  const what = `${hasLoad(e) && c.weight !== '' && c.weight != null ? wNum(c.weight) + ' × ' : ''}${c.reps}`;
+  return `<button class="copyset" data-a="copySet" data-uid="${it.uid}" data-k="${k}" aria-label="${T(c.today ? 'Copy the set before' : 'Copy last time')}: ${esc(what)}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10"/></svg>${T('Copy {0}', esc(what))}</button>`;
+}
+on('copySet', el => {
+  const it = S().active?.exercises.find(i => i.uid === el.dataset.uid), k = +el.dataset.k, c = it && wf.copySource(it, k); if (!c) return;
+  for (const [f, v] of [['w', wNum(c.weight)], ['r', c.reps]]) { const inp = $(`#${f}-${it.uid}-${k}`); if (!inp || v === '') continue; inp.value = v; fit(inp); keepTyped(it.uid, k, f, String(v)); inp.animate?.([{ opacity: 0.2 }, { opacity: 1 }], 350); }
+});
+// Which quick weight buttons there are. Opened from the workout and from Profile. Values are in the person's own unit.
+const STEP_CHOICES = [0.5, 1, 2, 2.5, 5, 10, 20];
+export function stepsSheet() {
+  const st = S().settings, u = units(), ups = [...new Set(st.steps.map(Math.abs))].sort((a, b) => a - b), all = [...new Set([...STEP_CHOICES, ...ups])].sort((a, b) => a - b), big = +st.bigStep || (ups.find(v => v >= 2) ?? ups.at(-1));
+  modal(`<h2>${T('Weight buttons')}</h2><p class="lbl">${T('Big − and + change the weight by')}</p><div class="chips">${all.map(v => `<button class="chip${v === big ? ' on' : ''}" data-a="stepBig" data-v="${v}" aria-pressed="${v === big}">${v} ${u}</button>`).join('')}</div>
+    <p class="lbl">${T('Small buttons under "Effort, set type and small steps"')}</p><div class="chips">${all.map(v => `<button class="chip${ups.includes(v) ? ' on' : ''}" data-a="stepPick" data-v="${v}" aria-pressed="${ups.includes(v)}">± ${v}</button>`).join('')}</div><button class="btn full" data-a="closeModal">${T('Done')}</button>`);
+}
+on('stepsAsk', stepsSheet);
+on('stepBig', el => { store.update(st => { st.settings.bigStep = +el.dataset.v; }); go(); stepsSheet(); });
+on('stepPick', el => {
+  const v = +el.dataset.v; store.update(st => { const now = new Set(st.settings.steps.map(Math.abs)); if (!now.delete(v)) now.add(v); if (!now.size || now.size > 5) return; const l = [...now].sort((a, b) => a - b); st.settings.steps = [...[...l].reverse().map(x => -x), ...l]; });
+  go(); stepsSheet();
+});
 // Finer weight steps, effort and set type. Stays open once opened.
 function setMore(it, e, s, k) {
   const st = S().settings, typed = s.typed || {}, rpeV = typed.rpe ?? s.rpe, rirV = typed.rir ?? s.rir, at = typedAttr(it, k), key = `${it.uid}-${k}`;
   return `<details class="card setmore" ${st.setMore ? 'open' : ''}><summary data-a="setMore">${T('Effort, set type and small steps')}</summary>
-    ${hasLoad(e) ? `<div class="wsteps">${st.steps.map(v => `<button data-a="stepW" data-uid="${it.uid}" data-k="${k}" data-v="${v}">${v > 0 ? '+' : '−'}${Math.abs(v)}</button>`).join('')}</div>` : ''}
+    ${hasLoad(e) ? `<div class="wsteps">${st.steps.map(v => `<button data-a="stepW" data-uid="${it.uid}" data-k="${k}" data-v="${v}">${v > 0 ? '+' : '−'}${Math.abs(v)}</button>`).join('')}</div><button class="link small" data-a="stepsAsk">${T('Choose the weight buttons')}</button>` : ''}
     <div class="rr"><label>RPE <select id="rpe-${key}" ${at('rpe')}><option value="">–</option>${[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => `<option ${+rpeV === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label>RIR <select id="rir-${key}" ${at('rir')}><option value="">–</option>${[0, 1, 2, 3, 4, 5].map(v => `<option ${rirV !== '' && rirV != null && +rirV === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label>${T('Type')} <select data-c="setType" data-uid="${it.uid}" data-k="${k}" data-mode="active">${SET_TYPES.map(([t, l]) => `<option value="${t}" ${s.type === t ? 'selected' : ''}>${T(l)}</option>`).join('')}</select></label></div></details>`;
@@ -147,19 +172,29 @@ export function renderRest() {
   if (tile) {
     el?.remove(); document.body.classList.remove('resting');
     tile.classList.toggle('on', !!a?.rest);
-    tile.innerHTML = a?.rest ? `<div class="hd"><span>${T('Rest')}</span><button data-a="restSkip">${T('Skip')}</button></div><b class="num" id="restLeft"></b><div class="pm"><button data-a="restAdj" data-v="-15" aria-label="−15 s">−15</button><button data-a="restAdj" data-v="15" aria-label="+15 s">+15</button></div><i id="restFill"></i>`
-      : `<span>${T('Rest after this')}</span><b class="num">${fmtDur(+tile.dataset.rest)}</b>`;
+    tile.innerHTML = a?.rest ? `<div class="hd"><span>${T('Rest')}</span><button data-a="restSkip">${T('Skip')}</button></div><b class="num" id="restLeft"></b><div class="pm"><button data-a="restAdj" data-v="-15" aria-label="−15 s">−15</button>${holdBtn(a)}<button data-a="restAdj" data-v="15" aria-label="+15 s">+15</button></div><i id="restFill"></i>`
+      : `<span>${T('Rest after this')}</span><b class="num">${fmtDur(+tile.dataset.rest)}</b>${a ? `<button class="restset" data-a="restAsk">${T('Change')}</button>` : ''}`;
     if (a?.rest) paintRest(a);
     return;
   }
   if (!a?.rest) { el?.remove(); document.body.classList.remove('resting'); return; }
   if (!el) { el = document.createElement('div'); el.id = 'restbar'; el.setAttribute('role', 'timer'); document.body.appendChild(el); }
   document.body.classList.add('resting');
-  el.innerHTML = `<i id="restFill"></i><button class="rl" data-a="goActive" aria-label="${T('Rest timer')}"><b id="restLeft"></b><span>${T('Up next')}: ${esc(ex(a.exercises[a.cur]?.exId)?.name || '')}</span></button>
-    <button class="rb" data-a="restAdj" data-v="-15" aria-label="−15 s">−15</button><button class="rb" data-a="restAdj" data-v="15" aria-label="+15 s">+15</button><button class="rb accent" data-a="restSkip">${T('Skip')}</button>`;
+  el.innerHTML = `<i id="restFill"></i><button class="rl" data-a="goActive" aria-label="${T('Rest timer')}"><b id="restLeft"></b><span>${esc(ex(a.exercises[a.cur]?.exId)?.name || '')}</span></button>
+    <button class="rb" data-a="restAdj" data-v="-15" aria-label="−15 s">−15</button>${holdBtn(a, 'rb')}<button class="rb" data-a="restAdj" data-v="15" aria-label="+15 s">+15</button><button class="rb accent" data-a="restSkip">${T('Skip')}</button>`;
   paintRest(a);
 }
-const restLeft = a => Math.ceil((a.rest.endsAt - (a.pausedAt || Date.now())) / 1000);
+const restLeft = a => Math.ceil(wf.restLeftMs(a) / 1000);
+const holdBtn = (a, cls = '') => { const held = a.rest.held != null; return `<button class="${cls}" data-a="restHold" aria-label="${T(held ? 'Resume the rest timer' : 'Pause the rest timer')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${held ? 'M8 5.5v13l10.5-6.5z' : 'M9 6v12M15 6v12'}"/></svg></button>`; };
+on('restHold', () => { wf.toggleRestHold(); renderRest(); });
+// How long to rest after this exercise, once or from now on.
+on('restAsk', () => {
+  const a = S().active, it = a?.exercises[a.cur]; if (!it) return; const own = S().profile.restFor[it.exId];
+  modal(`<h2>${T('Rest after this')}</h2><p class="mute">${esc(ex(it.exId)?.name || it.name)}</p><form class="form" data-s="restSave" data-uid="${it.uid}"><div class="chips">${[45, 60, 90, 120, 150, 180, 240].map(v => `<button type="button" class="chip${v === it.rest ? ' on' : ''}" data-a="restPick" data-v="${v}">${fmtDur(v)}</button>`).join('')}</div>
+    <label>${T('Seconds')}<input name="s" type="number" inputmode="numeric" min="15" max="600" step="5" required value="${it.rest || 90}"></label><label class="switch"><input type="checkbox" name="keep" ${own ? 'checked' : ''}> ${T('Remember for this exercise')}</label><button class="btn full">${T('Save')}</button></form>`);
+});
+on('restPick', el => { const f = el.closest('form'); f.s.value = el.dataset.v; f.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); });
+on('restSave', f => { wf.setRestFor(f.dataset.uid, +f.s.value, f.keep.checked); closeModal(); go(); });
 function paintRest(a) {
   const left = Math.max(0, restLeft(a)), b = $('#restLeft'), f = $('#restFill');
   if (b) b.textContent = fmtDur(left);
@@ -167,12 +202,14 @@ function paintRest(a) {
 }
 // Runs every second on every tab. Never redraws the page, so typing is not interrupted.
 export function tickRest() {
-  const a = S().active; if (!a?.rest || a.pausedAt) return;
+  const a = S().active; if (!a?.rest || a.pausedAt || a.rest.held != null) return;
   const left = restLeft(a);
   if (left <= 0) {
     wf.mutateActive(x => { x.rest = null; });
-    beep(3); haptic([200, 100, 200]); renderRest();
-    toast(T('Rest is over. Next: {0}', ex(a.exercises[a.cur]?.exId)?.name || ''));
+    const name = ex(a.exercises[a.cur]?.exId)?.name || '', late = -left; renderRest();
+    // The phone may have stopped the app for a while. Then say how long ago it was instead of sounding an alarm.
+    if (late > 20 && !document.hidden) toast(T('Your rest ended {0} ago. Next: {1}', fmtDur(late), name));
+    else { beep(3); haptic([200, 100, 200]); const text = T('Rest is over. Next: {0}', name); toast(text); noteRestOver(text); }
   } else { paintRest(a); if (left === 3) haptic(40); }
 }
 
@@ -234,8 +271,8 @@ on('jump', el => { wf.mutateActive(a => { a.cur = +el.dataset.i; }); go(); });
 on('skipCur', () => { wf.mutateActive(a => { const it = a.exercises[a.cur]; it.skipped = !it.skipped; delete it.cutAll; if (it.skipped) { const n = a.exercises.findIndex(isOpen); if (n >= 0) a.cur = n; } wf.recalc(a); }); go(); });
 on('exNote', el => wf.mutateActive(a => { const it = a.exercises.find(i => i.uid === el.dataset.uid); if (it) it.notes = el.value; }));
 on('togglePlanEdit', () => { showPlan = !showPlan; go(); });
-on('restSkip', () => { wf.mutateActive(a => { a.rest = null; }); renderRest(); });
-on('restAdj', el => { wf.mutateActive(a => { if (a.rest) { a.rest.endsAt += +el.dataset.v * 1000; a.rest.total = Math.max(1, a.rest.total + +el.dataset.v); } }); tickRest(); renderRest(); });
+on('restSkip', () => { wf.mutateActive(a => { a.rest = null; }); clearRestNote(); renderRest(); });
+on('restAdj', el => { wf.adjustRest(+el.dataset.v); tickRest(); renderRest(); });
 on('demo', el => {
   const e = ex(el.dataset.id); const d = details(e);
   modal(`<h2>${esc(e.name)}</h2>${movement(e)}<ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><div class="demo">${exerciseDiagram(e, [T('Front'), T('Back')])}</div><p><b>${T('Breathing')}:</b> ${esc(d.breathing)}</p><p class="mute small">${d.safety.map(esc).join(' · ')}</p>`);
@@ -252,7 +289,8 @@ on('editSet', el => {
 on('saveSetEdit', f => {
   const fd = new FormData(f);
   wf.mutateActive(a => { const it = a.exercises.find(i => i.uid === f.dataset.uid); const s = it.sets[+f.dataset.k];
-    s.weight = fd.get('weight') === '' ? '' : Math.round(fromDisplay(+fd.get('weight'), units()) * 100) / 100; s.reps = +fd.get('reps') || 0; s.rpe = fd.get('rpe') === '' ? '' : +fd.get('rpe'); s.rir = fd.get('rir') === '' ? '' : +fd.get('rir'); delete s.duration; });
+    const w = num(fd.get('weight'), 0, 2000);
+    s.weight = w === '' ? '' : Math.round(fromDisplay(w, units()) * 100) / 100; s.reps = num(fd.get('reps'), 0, 9999) || 0; s.rpe = num(fd.get('rpe'), 1, 10); s.rir = num(fd.get('rir'), 0, 10); delete s.duration; });
   closeModal(); go();
 });
 // Shared with editing a past workout.
@@ -279,7 +317,7 @@ on('finishAsk', () => {
   const pending = a.exercises.reduce((n, i) => n + (i.skipped ? 0 : i.sets.filter(s => !s.done).length), 0);
   modal(`<h2>${T('Finish workout')}?</h2>${pending ? `<p class="mute">${T("{0} sets not completed. They won't count.", pending)}</p>` : ''}
     ${end ? `<p class="note">${T('Your last set was at {0}. The workout will end there, so the time and calories stay right.', hm(a.lastDoneAt))}</p><label class="switch"><input type="checkbox" id="endNow"> ${T('No, I trained until now')}</label>` : ''}
-    <form class="form" id="wearForm" onsubmit="return false">${actualFields(a)}<details><summary>${T('Wearable data (optional)')}</summary>${wearFields(a.wearable)}</details></form>
+    <form class="form" id="wearForm">${actualFields(a)}<details><summary>${T('Wearable data (optional)')}</summary>${wearFields(a.wearable)}</details></form>
     <div class="row"><button class="btn" data-a="finishGo">${T('Finish')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>
     <button class="btn danger small" data-a="discardAsk">${T('Discard')}</button>`);
 });

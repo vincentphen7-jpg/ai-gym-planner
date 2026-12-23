@@ -6,7 +6,7 @@
 import { EQUIPMENT } from './data/exercises.js';
 import { deepClone, uid } from './engine/util.js';
 import * as idb from './idb.js';
-import { LISTS, countState, isActive, isObj, isPlan, mergeStates, parseBackup as parse } from './engine/validate.js';
+import { LISTS, repairValues, countState, isActive, isObj, isPlan, mergeStates, parseBackup as parse } from './engine/validate.js';
 import { itemStatus } from './engine/work.js';
 import { VERSION } from './version.js';
 
@@ -19,12 +19,12 @@ export function defaultState() {
     schema: SCHEMA,
     profile: {
       // Neutral starting values. This file is public: never put anyone's real details here.
-      name: '', age: 30, gender: 'male', height: 170, weight: 70,
+      name: '', age: 30, gender: 'na', height: 170, weight: 70,
       experience: 'beginner', freq: '3', goal: 'general', intensity: 'moderate', increments: {},
       injuries: [], limitLevel: {}, injuryNote: '', setup: false, preferred: [], disliked: [],
-      sessionMin: 45, activeGymId: main.id, defaultRest: null,
+      sessionMin: 45, activeGymId: main.id, defaultRest: null, restFor: {}, // exercise id → own rest in seconds
     },
-    settings: { lang: 'en', units: 'kg', theme: 'light', look: 2, sound: true, vibrate: true, steps: [-5, -2.5, -1, 1, 2.5, 5], autoRest: true, cooldown: null, backupDays: 14, bar: null, plates: null },
+    settings: { lang: 'en', units: 'kg', theme: 'light', look: 2, sound: true, vibrate: true, steps: [-5, -2.5, -1, 1, 2.5, 5], autoRest: true, restNotify: false, bigStep: null, cooldown: null, backupDays: 14, bar: null, plates: null },
     gyms: [
       main,
       { id: 'gym_office', name: 'Office Gym', equipment: ['dumbbells', 'adj_bench', 'cable', 'cardio', 'bands', 'pullup_bar', 'bodyweight'], custom: [] },
@@ -82,9 +82,10 @@ export function migrate(s, issues = []) {
   const out = { ...d, ...s };
   out.profile = { ...d.profile, ...(isObj(s.profile) ? { setup: true, ...s.profile } : {}) };
   for (const k of ['injuries', 'preferred', 'disliked']) if (!Array.isArray(out.profile[k])) out.profile[k] = [];
-  for (const k of ['limitLevel', 'increments']) if (!isObj(out.profile[k])) out.profile[k] = {};
+  for (const k of ['limitLevel', 'increments', 'restFor']) if (!isObj(out.profile[k])) out.profile[k] = {};
   if (!(+out.profile.weight > 0)) out.profile.weight = d.profile.weight;
   out.settings = { ...d.settings, ...(isObj(s.settings) ? s.settings : {}) };
+  repairValues(out.profile, out.settings, d);
   // The 1.5 look is made for light. Dark was the old default, so move it once; it can be chosen again in Profile.
   if (isObj(s.settings) && s.settings.look !== 2) { out.settings.look = 2; if (s.settings.theme === 'dark') out.settings.theme = 'light'; }
   out.recoveryInputs = { ...d.recoveryInputs, ...(isObj(s.recoveryInputs) ? s.recoveryInputs : {}) };
@@ -212,7 +213,7 @@ export function replaceAll(s) { state = migrate(s); save(true); mirror(); subs.f
 // Deletes everything on this device, the safety copy and restore points too.
 export async function reset() {
   state = defaultState(); compact = locked = false; copied = new Map(); firstRaw = null; health.notices = [];
-  try { for (const k of [KEY, KEY + '.damaged', KEY + '.before-1.6']) localStorage.removeItem(k); } catch {}
+  try { for (const k of [KEY, KEY + '.damaged', KEY + '.before-1.6', 'gymplanner.theme']) localStorage.removeItem(k); } catch {}
   save(true); subs.forEach(f => f(state)); await copying; await idb.clear(); await mirror();
 }
 

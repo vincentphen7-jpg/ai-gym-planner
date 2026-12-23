@@ -9,6 +9,18 @@ export const isCustomEx = e => isObj(e) && typeof e.id === 'string' && strs(e.pr
 export const isDated = x => isObj(x) && typeof x.date === 'string';
 export const LISTS = { history: isSession, templates: isPlan, gyms: isGym, customExercises: isCustomEx, bodyweightLog: isDated, measurements: isDated, chat: isObj };
 
+// Sensible limits for numbers a person can type, in kg, cm, minutes, seconds.
+export const RANGE = { age: [13, 100], height: [100, 250], weight: [25, 350], sessionMin: [10, 180], defaultRest: [15, 600], waist: [30, 250], arm: [10, 80] };
+/** A number inside the limits, or null when nothing usable was typed. */
+export function inRange(k, v) { if (v === '' || v == null || typeof v === 'boolean' || !num(+v)) return null; const [lo, hi] = RANGE[k]; return Math.max(lo, Math.min(hi, +v)); }
+const SETTING = { lang: v => ['en', 'id'].includes(v), units: v => ['kg', 'lb'].includes(v), theme: v => ['light', 'dark', 'amoled', 'system'].includes(v), steps: v => Array.isArray(v) && v.length > 0 && v.every(num) };
+/** Values the app cannot work with make way for the starting value; everything else is left as it was. */
+export function repairValues(profile, settings, start) {
+  for (const k of ['age', 'height', 'weight', 'sessionMin', 'defaultRest']) if (profile[k] != null) profile[k] = inRange(k, profile[k]) ?? start.profile[k];
+  for (const [k, ok] of Object.entries(SETTING)) if (!ok(settings[k])) settings[k] = start.settings[k];
+  for (const k of ['name', 'injuryNote']) if (typeof profile[k] !== 'string') profile[k] = '';
+}
+
 // What a state holds, to compare before and after a migration or a restore.
 export function countState(s) {
   const n = k => Array.isArray(s?.[k]) ? s[k].length : 0, done = l => (Array.isArray(l) ? l : []).reduce((t, h) => t + (h?.exercises || []).reduce((a, i) => a + (i?.sets || []).filter(x => x?.done).length, 0), 0);

@@ -6,7 +6,7 @@ p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 
 const S = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__gym.store.get())));
 const hash = async h => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(250); };
 const set = async fn => { await p.evaluate(fn); await p.evaluate(() => window.__gym.store.save(true)); await p.reload(); await p.waitForTimeout(400); };
-await p.goto('http://localhost:8080/index.html'); await p.waitForTimeout(400);
+await p.goto('http://localhost:8080/index.html'); await p.waitForTimeout(400); await p.click('[data-a=wSkip]'); await p.waitForTimeout(200);
 ok('Starts light, with the bundled font', await p.evaluate(() => document.documentElement.dataset.theme === 'light' && document.fonts.check('800 20px "Plus Jakarta Sans"')));
 ok('New user: headline tiles explain themselves', /Shows up after your first workout/.test(await p.locator('.bento').innerText()));
 await hash('progress'); ok('Progress works without history', await p.locator('.tile.black').count() === 1);
@@ -39,10 +39,10 @@ await p.click('[data-a=warmDone]'); await p.waitForTimeout(100); await p.setView
 await p.click('.done-set'); await p.waitForTimeout(200); let a = (await S()).active, s0 = a.exercises[0].sets[0];
 ok('Set done saves those numbers and starts the rest', s0.done && s0.weight === w0 + 2.5 && s0.reps === tgt - 1 && !!a.rest);
 await p.click('#resttile [data-a=restAdj][data-v="15"]'); await p.click('#resttile [data-a=restSkip]'); ok('Skip rest in the tile', !(await S()).active.rest && await p.locator('#resttile #restLeft').count() === 0);
-await p.click('[data-a=setMore]'); await p.selectOption('.setmore select[id^=rpe]', '8'); await p.click('.done-set'); await p.waitForTimeout(200);
+await p.waitForTimeout(400); await p.click('[data-a=setMore]'); await p.selectOption('.setmore select[id^=rpe]', '8'); await p.click('.done-set'); await p.waitForTimeout(200);
 ok('Effort is saved, and the extra options stay open', (await S()).active.exercises[0].sets[1].rpe === 8 && await p.locator('.setmore').getAttribute('open') !== null);
 await p.click('.cur-ex [data-a=demo]'); await p.waitForTimeout(400); ok('Picture fills the sheet', await p.locator('.poses').evaluate(e => e.offsetWidth > 280 && getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)')); await p.keyboard.press('Escape');
-for (let i = 0; i < 40; i++) { const btn = p.locator('.done-set'); if (await btn.getAttribute('data-a') === 'finishAsk') break; await btn.click(); await p.waitForTimeout(40); }
+for (let i = 0; i < 40; i++) { const btn = p.locator('.done-set'); if (await btn.getAttribute('data-a') === 'finishAsk') break; await btn.click(); await p.waitForTimeout(420); }
 ok('Big button leads to the end of the workout', await p.locator('.done-set').getAttribute('data-a') === 'finishAsk' && (await S()).active.exercises.every(e => e.sets.every(x => x.done)));
 await p.click('.done-set'); await p.click('[data-a=finishGo]'); await p.waitForTimeout(300); ok('Summary opens', await p.locator('.sum-hero').count() === 1);
 await p.click('[data-a=shareImg]'); ok('Share image is made', await p.waitForSelector('.shareimg', { timeout: 5000 }).then(() => true, () => false)); if (process.env.SHOTS) await p.locator('.shareimg').screenshot({ path: process.env.SHOTS + '/share.png' }); await p.keyboard.press('Escape');

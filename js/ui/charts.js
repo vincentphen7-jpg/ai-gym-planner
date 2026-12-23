@@ -38,7 +38,7 @@ export function lineChart(data, { unit = '', empty = T('No data in this period')
   const k = every(pts.length);
   const fmt = v => hi - lo < 2 ? v.toFixed(2) : short(v);
   const ticks = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${PL - 4}" y="${y(v) + 3}" text-anchor="end" class="ax">${fmt(v)}</text>`).join('');
-  const dots = pts.map((d, i) => `<circle cx="${x(i)}" cy="${y(d.value)}" r="4" class="dot" data-tip="${esc(d.tip || `${d.label}: ${short(d.value)} ${unit}`)}"/>` + (i % k === 0 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="ax">${esc(d.label)}</text>` : '')).join('');
+  const dots = pts.map((d, i) => `<circle cx="${x(i)}" cy="${y(d.value)}" r="4" class="dot" data-tip="${esc(d.tip || `${d.label}: ${short(d.value)} ${unit}`)}"/>` + (i % k === 0 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="${i && i === pts.length - 1 ? 'end' : 'middle'}" class="ax">${esc(d.label)}</text>` : '')).join('');
   return `<div class="chart"><svg viewBox="0 0 ${W} ${H}">${ticks}<path d="${path}" class="line"/>${dots}</svg><div class="tip">&nbsp;</div></div>`;
 }
 

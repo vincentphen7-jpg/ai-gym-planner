@@ -98,7 +98,7 @@ export function repeatSession(h) {
   plan.exercises = (kept.length ? kept : h.exercises).map(old => {
     const e = getExercise(old.exId, c.custom); if (!e) return null;
     const it = buildItem(e, c.profile, c.history, false, ['Repeated from a previous workout'], old.target);
-    if (old.repMin && old.repMax) { it.repMin = old.repMin; it.repMax = old.repMax; it.rest = it.restBase = old.rest ?? it.rest; it.rec = recommend(e, it.repMin, it.repMax, c.history, c.profile); }
+    if (old.repMin && old.repMax) { it.repMin = old.repMin; it.repMax = old.repMax; if (!it.ownRest) it.rest = it.restBase = old.rest ?? it.rest; it.rec = recommend(e, it.repMin, it.repMax, c.history, c.profile); }
     const n = old.sets.filter(x => x.type !== 'warmup').length + (old.cut || []).filter(x => x.type !== 'warmup').length || it.sets.length;
     it.sets = Array.from({ length: n }, (_, k) => mkSet(k + 1, it.rec.weight, targetFor(it.rec, k, it.repMax)));
     it.supersetId = old.supersetId; it.dropSet = old.dropSet;
@@ -164,6 +164,28 @@ const pausedSince = (a, t) => (a.pauses || []).reduce((n, [from, to]) => n + Mat
 function resume(a, now = Date.now()) {
   const ms = Math.max(0, now - a.pausedAt); a.pausedMs = (a.pausedMs || 0) + ms;
   (a.pauses ||= []).push([a.pausedAt, now]); if (a.rest) a.rest.endsAt += ms; a.pausedAt = null;
+}
+// ---- rest timer ---- { endsAt, total, held? }. `held` = milliseconds left while only the timer is paused.
+export const restLeftMs = (a, now = Date.now()) => !a?.rest ? 0 : a.rest.held ?? a.rest.endsAt - (a.pausedAt || now);
+export function toggleRestHold() {
+  mutateActive(a => {
+    if (!a.rest) return; const now = a.pausedAt || Date.now();
+    if (a.rest.held != null) { a.rest.endsAt = now + a.rest.held; delete a.rest.held; } else a.rest.held = Math.max(0, a.rest.endsAt - now);
+  });
+}
+export function adjustRest(sec) {
+  mutateActive(a => { if (!a.rest) return; const ms = sec * 1000; if (a.rest.held != null) a.rest.held = Math.max(0, a.rest.held + ms); else a.rest.endsAt += ms; a.rest.total = Math.max(1, a.rest.total + sec); });
+}
+// Rest after an exercise: for this workout, or remembered for every next time (seconds; 0 forgets it).
+export function setRestFor(itemUid, sec, remember) {
+  const v = Math.max(15, Math.min(600, Math.round(sec) || 90));
+  mutateActive((a, st) => { const it = a.exercises.find(i => i.uid === itemUid); if (!it) return; it.rest = it.restBase = v; it.ownRest = true; if (remember) st.profile.restFor[it.exId] = v; else delete st.profile.restFor[it.exId]; recalc(a); });
+}
+// The set that "copy" takes over: the last finished one of this exercise, else the same set last time.
+export function copySource(it, k) {
+  const mine = it.sets.slice(0, k).filter(s => s.done && s.type !== 'warmup').at(-1); if (mine) return { weight: mine.weight, reps: mine.reps, today: true };
+  const n = it.sets.slice(0, k).filter(s => s.type !== 'warmup').length, l = it.rec?.prev?.sets || [], p = l[Math.min(n, l.length - 1)];
+  return p && it.sets[k]?.type !== 'warmup' ? { weight: p.weight, reps: p.reps, today: false } : null;
 }
 export function togglePause() { mutateActive(a => { if (a.pausedAt) resume(a); else a.pausedAt = Date.now(); }); }
 export const elapsedMs = activeMs;

@@ -46,6 +46,8 @@ export function expandMuscles(list) {
   return out;
 }
 
+// Rest the person chose for this exercise. It is never stretched or shortened to fit the time.
+const ownRest = (ex, profile) => ex.load === 'cardio' ? 0 : +profile.restFor?.[ex.id] || 0;
 export function prescription(ex, profile, short = false) {
   const goal = profile.goal || 'muscle';
   const mech = ex.mech === 'c' ? 'c' : 'i';
@@ -57,6 +59,7 @@ export function prescription(ex, profile, short = false) {
   if (ex.load === 'time') { repMin = 20; repMax = 45; rest = 45; }
   if (ex.load === 'cardio') { repMin = repMax = 10; rest = 0; }
   if (profile.defaultRest) rest = profile.defaultRest;
+  if (ownRest(ex, profile)) rest = ownRest(ex, profile);
   const base = { beginner: { c: 3, i: 2 }, intermediate: { c: 3, i: 3 }, advanced: { c: 4, i: 3 } }[profile.experience || 'intermediate'][mech];
   const [r1, r2] = RPE[profile.intensity || 'moderate'];
   const rpe = profile.experience === 'beginner' ? [Math.min(r1, 7), Math.min(r2, 8)] : [r1, r2];
@@ -328,7 +331,7 @@ export function buildItem(ex, profile, history, short, why = [], m = null, rec =
   const sets = Array.from({ length: p.sets }, (_, i) => mkSet(i + 1, r.weight, targetFor(r, i, p.repMax)));
   return {
     uid: uid('it'), exId: ex.id, name: ex.name, repMin: p.repMin, repMax: p.repMax, rest: p.rest, restBase: p.rest, rpe: p.rpe,
-    sets, supersetId: null, dropSet: false, skipped: false, notes: '', reason, target: m, rec: r,
+    sets, supersetId: null, dropSet: false, skipped: false, notes: '', reason, target: m, rec: r, ...(ownRest(ex, profile) ? { ownRest: true } : {}),
   };
 }
 export function mkSet(n, weight, targetReps, type = 'working') {
@@ -365,7 +368,7 @@ export function fitToDuration(plan, custom = [], profile = {}) {
   const target = plan.minutes * 60, caps = capsFor(profile), get = it => getExercise(it.exId, custom);
   const live = () => plan.exercises.filter(i => !i.skipped), sec = () => estimatePlan(plan, custom).totalMin * 60;
   const tuneRest = lock => {
-    const items = live().filter(i => i.restBase && !i.manual && !lock);
+    const items = live().filter(i => i.restBase && !i.manual && !i.ownRest && !lock);
     items.forEach(i => { i.rest = i.restBase; });
     const at1 = sec(), off = target - at1; if (Math.abs(off) < 20 || !items.length) return;
     items.forEach(i => { i.rest = i.restBase * 2; }); const slot = sec() - at1; // rest time in the plan at the normal length
