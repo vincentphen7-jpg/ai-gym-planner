@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.1
+The app icon follows the new colours: the same dumbbell on raspberry, with pink and blue plates.
+
 ## 1.8.0
 A new look: one screen, one colour. Pink before a workout, raspberry during a set, blue while you rest. In light, dark and AMOLED black.
 
