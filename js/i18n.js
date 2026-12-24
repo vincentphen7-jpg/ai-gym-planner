@@ -511,6 +511,9 @@ const ID = {
   "You have trained steadily for weeks and this lift is wearing you down. Consider an easier week: about half the sets at the same weight.": "Kamu sudah latihan rutin berminggu-minggu dan gerakan ini mulai menguras tenaga. Pertimbangkan minggu ringan: sekitar setengah set dengan beban yang sama.",
   "Your last sets fell off sharply at very high effort. One set less, done well, is more useful today.": "Set terakhirmu turun tajam dengan tenaga sangat tinggi. Hari ini satu set lebih sedikit tapi rapi lebih berguna.",
   "This lift has not moved in your last four sessions. Try one more set, a different rep range, or another variation for a few weeks.": "Gerakan ini tidak naik di empat sesi terakhir. Coba tambah satu set, rentang repetisi lain, atau variasi lain selama beberapa minggu.",
+  // 1.8
+  "When the blue is gone, set {0} starts.": "Layar biru habis, set {0} mulai.", "When the blue is gone, your rest is over.": "Layar biru habis, istirahat selesai.",
+  "Start set {0}": "Mulai set {0}", "sec": "detik", "{0} exercises": "{0} gerakan", "{0} min": "{0} menit",
   // 1.7
   "Go back": "Kembali", "Copy {0}": "Salin {0}",
   "Something went wrong": "Ada yang tidak beres",

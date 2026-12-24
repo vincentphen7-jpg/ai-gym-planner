@@ -10,8 +10,8 @@ Mobile-first, offline-first gym coach. Plain HTML/CSS/ES modules, no build step,
 ## Structure
 ```
 index.html, manifest.webmanifest, sw.js, icons/
-css/app.css          the look: colour tiles, light, dark and AMOLED
-fonts/               Plus Jakarta Sans (SIL Open Font License, see fonts/OFL.txt)
+css/app.css          the look: one colour per screen, light, dark and AMOLED
+fonts/               Figtree (SIL Open Font License, see fonts/OFL.txt)
 js/app.js            routing, nav, theme, service worker
 js/first-paint.js, js/boot-check.js   run before the app: theme, and a message when it cannot start
 js/version.js        the version number (keep sw.js the same)

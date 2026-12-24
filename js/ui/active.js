@@ -6,11 +6,11 @@ import { fmtDur, fromDisplay, toDisplay } from '../engine/util.js';
 import { isOpen } from '../engine/work.js';
 import { progressCard, reasonText } from './exercise.js';
 import { exerciseDiagram } from './bodymap.js';
-import { thumb, movement, tileArt } from './demo.js';
+import { thumb, movement } from './demo.js';
 import { canLoad } from './plates.js';
 import { details } from '../data/exercises.js';
 import { planList, openReplace, openAdd } from './workout.js';
-import { go } from '../app.js';
+import { go, themeColor } from '../app.js';
 import { SET_TYPES } from './workout.js';
 import { clearRestNote, noteRestOver } from './notify.js';
 
@@ -40,20 +40,20 @@ export function renderActive() {
   ${a.pausedAt ? `<p class="paused-banner">${T('Paused')} · <button class="link" data-a="pause">${T('Resume')}</button></p>` : ''}
   ${warmupCard(a, doneSets)}
   ${it && e ? `<div class="cur">
-    <section class="tile indigo cur-ex">${tileArt(e.id)}
-      <h2>${esc(e.name)}</h2>
-      <p class="small">${T('Target')} ${range} · RPE ${it.rpe?.join('–') || '7–8'}${it.supersetId ? ` · ${T('Superset')}${partner ? ' + ' + esc(ex(partner.exId)?.name || '') : ''}` : ''}</p>
-      <button class="btn white" data-a="demo" data-id="${e.id}">${T('How to do it')}</button></section>
-    ${it.rec?.suggestedWeight ? `<div class="tile lilac suggest"><span>${esc(reasonText(it.rec.reason || ''))}</span><button class="btn small" data-a="acceptW" data-uid="${it.uid}" data-mode="active">${T('Accept')} ${W(it.rec.suggestedWeight)}</button></div>` : ''}
+    <div class="stage">
+    <div class="setno"><b>${pending ? T('Set {0} of {1}', firstPending + 1, it.sets.length) : T(it.skipped ? 'Rest of this exercise skipped' : 'All sets done')}</b>
+      <span class="pills" aria-hidden="true">${it.sets.map((s, k) => `<i class="${s.done ? 'on' : k === firstPending ? 'now' : ''}"></i>`).join('')}</span></div>
+    <section class="cur-ex"><h2${e.name.length > 18 ? ' class="long"' : ''}>${esc(e.name)}</h2>
+      <div><p>${T('Target')} ${range} · RPE ${it.rpe?.join('–') || '7–8'}${it.supersetId ? ` · ${T('Superset')}${partner ? ' + ' + esc(ex(partner.exId)?.name || '') : ''}` : ''}</p>
+      <button class="soft" data-a="demo" data-id="${e.id}">${T('How to do it')}</button></div></section>
+    ${it.rec?.suggestedWeight ? `<div class="suggest"><span>${esc(reasonText(it.rec.reason || ''))}</span><button class="btn small" data-a="acceptW" data-uid="${it.uid}" data-mode="active">${T('Accept')} ${W(it.rec.suggestedWeight)}</button></div>` : ''}
     ${pending ? setNow(it, e, pending, firstPending) : ''}
-    <div class="bento">
-      <section class="tile lilac setno"><b>${pending ? T('Set {0} of {1}', firstPending + 1, it.sets.length) : T(it.skipped ? 'Rest of this exercise skipped' : 'All sets done')}</b>
-        <span class="pills" aria-hidden="true">${it.sets.map((s, k) => `<i class="${s.done ? 'on' : k === firstPending ? 'now' : ''}"></i>`).join('')}</span>
-        <span class="small">${T('Last time')} ${prev ? prev.sets.map(s => `${s.weight ? wNum(s.weight) + '×' : ''}${s.reps}`).join(', ') + (prev.sets.some(s => s.weight) ? ' ' + units() : '') : '–'}</span>${pending ? copyBtn(it, e, firstPending) : ''}</section>
-      <section class="tile black" id="resttile" role="timer" data-rest="${it.rest}"></section>
+    <div class="lasttime"><span>${T('Last time')} ${prev ? prev.sets.map(s => `${s.weight ? wNum(s.weight) + '×' : ''}${s.reps}`).join(', ') + (prev.sets.some(s => s.weight) ? ' ' + units() : '') : '–'}</span>${pending ? copyBtn(it, e, firstPending) : ''}</div>
+    ${pending ? `<button class="dome done-set" data-a="doneSet" data-uid="${it.uid}" data-k="${firstPending}" aria-label="${T('Set done')}">${T('Done')}</button>`
+      : nextIdx >= 0 ? `<button class="dome done-set long" data-a="jump" data-i="${nextIdx}">${T('Next exercise')} →</button>` : `<button class="dome done-set long" data-a="finishAsk">${T('Finish workout')}</button>`}
     </div>
-    ${pending ? `<button class="btn done-set" data-a="doneSet" data-uid="${it.uid}" data-k="${firstPending}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${T('Set done')}</button>`
-      : nextIdx >= 0 ? `<button class="btn done-set" data-a="jump" data-i="${nextIdx}">${T('Next exercise')} →</button>` : `<button class="btn done-set" data-a="finishAsk">${T('Finish workout')}</button>`}
+    <section id="resttile" role="timer" data-rest="${it.rest}"></section>
+    <div class="after">
     ${pending && nextIdx >= 0 ? `<p class="nextup"><span>${T('Next')}</span> <b>${esc(ex(a.exercises[nextIdx].exId)?.name || a.exercises[nextIdx].name)}</b></p>` : ''}
     ${pending ? setMore(it, e, pending, firstPending) : ''}
     <section class="card">
@@ -65,14 +65,14 @@ export function renderActive() {
     <div class="row wrap"><button class="btn small ghost" data-a="addSet" data-uid="${it.uid}" data-mode="active">+ ${T('Add set')}</button>${it.sets.length > 1 && it.sets.some(s => !s.done) ? `<button class="btn small ghost" data-a="delSet" data-uid="${it.uid}" data-k="${it.sets.findLastIndex(s => !s.done)}" data-mode="active">− ${T('Remove set')}</button>` : ''}<button class="btn small ghost" data-a="undoSet">↶ ${T('Undo last set')}</button><button class="btn small ghost" data-a="replace" data-uid="${it.uid}" data-mode="active">⇄ ${T('Replace')}</button><button class="btn small ghost" data-a="skipCur">${T(it.skipped ? 'Unskip' : it.sets.some(s => s.done) ? 'Skip the rest' : 'Skip')}</button>${canLoad(e) ? `<button class="btn small ghost" data-a="plates" data-uid="${it.uid}" data-mode="active">${T('Plates & warm-up')}</button>` : ''}</div>
     <textarea class="notes" placeholder="${T('Notes for today')}" data-c="exNote" data-uid="${it.uid}">${esc(it.notes || '')}</textarea>
     <div class="row"><button class="btn ghost" data-a="navEx" data-d="-1" ${a.cur === 0 ? 'disabled' : ''}>‹ ${T('Prev')}</button><button class="btn ghost" data-a="navEx" data-d="1" ${a.cur >= a.exercises.length - 1 ? 'disabled' : ''}>${T('Next')} ›</button></div>
-  </section></div>` : ''}
+  </section>` : '<div class="cur"><div class="after">'}
   <section class="card"><div class="hd"><h3>${T('Up next')}</h3><span class="row"><button class="btn small ghost" data-a="timeLeft">${T('Change time')}</button><button class="btn small ghost" data-a="togglePlanEdit">${showPlan ? T('Done') : T('Edit')}</button></span></div>
     ${showPlan ? planList(a, 'active') + `<button class="btn ghost full" data-a="addEx" data-mode="active">+ ${T('Add exercise')}</button>` :
     `<ul class="upnext">${a.exercises.map((o, i) => { const oe = ex(o.exId); const d = o.sets.filter(s => s.done).length; return `<li class="${i === a.cur ? 'on' : ''}${o.skipped ? ' skipped' : ''}${d === o.sets.length ? ' done' : ''}"><button data-a="jump" data-i="${i}">${thumb(o.exId)}<span>${esc(oe?.name || o.name)}</span><small>${d}/${o.sets.length}</small></button></li>`; }).join('')}</ul>`}
   </section>
   <button class="btn big full finish" data-a="finishAsk">${T('Finish workout')}</button>
   <p class="mute small center">* ${T('Calories are estimates.')}</p>
-  </div>`;
+  </div></div></div>`;
 }
 
 // The plan has a warm-up, but only the person knows whether it was done. Asked once, at the start.
@@ -108,23 +108,23 @@ const weightLabel = e => (e.load === 'db' ? (e.uni ? 'kg' : 'kg/hand') : e.load 
 const repsLabel = e => T(e.load === 'time' ? 'seconds' : e.load === 'cardio' ? 'min' : 'reps');
 const typedAttr = (it, k) => f => `data-i="typed" data-uid="${it.uid}" data-k="${k}" data-f="${f}"`;
 
-// The set you are doing now: one big tile for the weight and one for the reps.
+// The set you are doing now: the weight and the reps as large as the screen allows.
 function setNow(it, e, s, k) {
   const typed = s.typed || {}, at = typedAttr(it, k), key = `${it.uid}-${k}`;
   const ups = S().settings.steps.filter(v => v > 0).sort((x, y) => x - y), step = +S().settings.bigStep || (ups.find(v => v >= 2) ?? ups.at(-1) ?? 2.5);
   const w = typed.w ?? wNum(s.weight), r = typed.r ?? s.reps;
-  const big = (id, f, v, ph, label, name) => `<label><input type="number" inputmode="${f === 'w' ? 'decimal' : 'numeric'}" step="${f === 'w' ? 0.5 : 1}" id="${id}" class="${String(v || ph).length > 3 ? 'long' : ''}" ${at(f)} value="${esc(v)}" placeholder="${esc(ph)}" aria-label="${name}"><span>${label}</span></label>`;
+  const big = (id, f, v, ph, label, name) => `<label><input type="number" inputmode="${f === 'w' ? 'decimal' : 'numeric'}" step="${f === 'w' ? 0.5 : 1}" id="${id}" style="--n:${String(v === '' || v == null ? ph : v).length}" ${at(f)} value="${esc(v)}" placeholder="${esc(ph)}" aria-label="${name}"><span>${label}</span></label>`;
   const pm = (a, v) => `<div class="pm"><button data-a="${a}" data-uid="${it.uid}" data-k="${k}" data-v="${-v}" aria-label="−${v}">−</button><button data-a="${a}" data-uid="${it.uid}" data-k="${k}" data-v="${v}" aria-label="+${v}">+</button></div>`;
-  return `<div class="bento now" data-row="${key}">
-    <section class="tile mint">${hasLoad(e) ? big('w-' + key, 'w', w, '0', weightLabel(e), T('Weight')) + pm('stepW', step) : `<b class="bwt">${T(e.load === 'band' ? 'Band' : 'Bodyweight')}</b>`}</section>
-    <section class="tile pink">${big('r-' + key, 'r', r, s.targetReps, repsLabel(e), T('reps'))}${pm('stepR', 1)}</section>
+  return `<div class="now" data-row="${key}">
+    <div class="bignum">${hasLoad(e) ? big('w-' + key, 'w', w, '0', weightLabel(e), T('Weight')) + pm('stepW', step) : `<b class="bwt">${T(e.load === 'band' ? 'Band' : 'Bodyweight')}</b>`}</div>
+    <div class="bignum">${big('r-' + key, 'r', r, s.targetReps, repsLabel(e), T('reps'))}${pm('stepR', 1)}</div>
   </div>`;
 }
 // One tap fills in the weight and reps of the set before, or of last time.
 function copyBtn(it, e, k) {
   const c = wf.copySource(it, k); if (!c || c.reps === '' || c.reps == null) return '';
   const what = `${hasLoad(e) && c.weight !== '' && c.weight != null ? wNum(c.weight) + ' × ' : ''}${c.reps}`;
-  return `<button class="copyset" data-a="copySet" data-uid="${it.uid}" data-k="${k}" aria-label="${T(c.today ? 'Copy the set before' : 'Copy last time')}: ${esc(what)}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10"/></svg>${T('Copy {0}', esc(what))}</button>`;
+  return `<button class="soft copyset" data-a="copySet" data-uid="${it.uid}" data-k="${k}" aria-label="${T(c.today ? 'Copy the set before' : 'Copy last time')}: ${esc(what)}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10"/></svg>${T('Copy {0}', esc(what))}</button>`;
 }
 on('copySet', el => {
   const it = S().active?.exercises.find(i => i.uid === el.dataset.uid), k = +el.dataset.k, c = it && wf.copySource(it, k); if (!c) return;
@@ -166,23 +166,36 @@ function setRow(it, e, s, k) {
   </div>`;
 }
 
-// Rest timer: a tile in the workout, and a small bar above the navigation on every other tab.
+// Rest timer: fills the workout screen, and is a small bar above the navigation on every other tab.
 export function renderRest() {
   const a = S().active, tile = $('#resttile'); let el = $('#restbar');
   if (tile) {
     el?.remove(); document.body.classList.remove('resting');
-    tile.classList.toggle('on', !!a?.rest);
-    tile.innerHTML = a?.rest ? `<div class="hd"><span>${T('Rest')}</span><button data-a="restSkip">${T('Skip')}</button></div><b class="num" id="restLeft"></b><div class="pm"><button data-a="restAdj" data-v="-15" aria-label="−15 s">−15</button>${holdBtn(a)}<button data-a="restAdj" data-v="15" aria-label="+15 s">+15</button></div><i id="restFill"></i>`
-      : `<span>${T('Rest after this')}</span><b class="num">${fmtDur(+tile.dataset.rest)}</b>${a ? `<button class="restset" data-a="restAsk">${T('Change')}</button>` : ''}`;
+    const stage = $('.stage'), was = stage.getBoundingClientRect().top;
+    document.body.classList.toggle('rest-on', !!a?.rest);
+    tile.className = a?.rest ? 'rest' : 'restrow';
+    tile.innerHTML = a?.rest ? restScreen(a) : `<span>${T('Rest after this')}</span><b>${fmtDur(+tile.dataset.rest)}</b>${a ? `<button data-a="restAsk">${T('Change')}</button>` : ''}`;
     if (a?.rest) paintRest(a);
-    return;
+    // Someone who scrolled down stays where they are when the rest screen comes or goes.
+    if (window.scrollY > 0) window.scrollBy(0, stage.getBoundingClientRect().top - was);
+    themeColor(); return;
   }
+  document.body.classList.remove('rest-on');
   if (!a?.rest) { el?.remove(); document.body.classList.remove('resting'); return; }
   if (!el) { el = document.createElement('div'); el.id = 'restbar'; el.setAttribute('role', 'timer'); document.body.appendChild(el); }
   document.body.classList.add('resting');
   el.innerHTML = `<i id="restFill"></i><button class="rl" data-a="goActive" aria-label="${T('Rest timer')}"><b id="restLeft"></b><span>${esc(ex(a.exercises[a.cur]?.exId)?.name || '')}</span></button>
     <button class="rb" data-a="restAdj" data-v="-15" aria-label="−15 s">−15</button>${holdBtn(a, 'rb')}<button class="rb" data-a="restAdj" data-v="15" aria-label="+15 s">+15</button><button class="rb accent" data-a="restSkip">${T('Skip')}</button>`;
   paintRest(a);
+}
+// The words are there twice: dark on the light part, white on the blue. The blue layer is cut off at the level it has drained to.
+function restScreen(a) {
+  const it = a.exercises[a.cur], e = it && ex(it.exId), k = it && !it.skipped ? it.sets.findIndex(s => !s.done) : -1, s = it?.sets[k];
+  const kg = s && (s.typed?.w ?? wNum(s.weight)), reps = s && ((s.typed?.r ?? s.reps) || s.targetReps);
+  const words = `<p>${s ? T('When the blue is gone, set {0} starts.', k + 1) : T('When the blue is gone, your rest is over.')}</p><b class="left"></b>
+    <div>${s ? `<span>${T('Set')} ${k + 1} · ${esc(e?.name || it.name)}</span><strong>${hasLoad(e) && kg !== '' ? `${esc(kg)} ${units()}, ` : ''}${esc(reps)} ${repsLabel(e)}</strong>` : ''}</div>`;
+  return `<div class="rwords">${words.replace('class="left"', 'class="left" id="restLeft"')}</div><div class="rblue" id="restFill" aria-hidden="true"><div class="rwords">${words}</div></div>
+    <div class="rctl"><button class="tall" data-a="restAdj" data-v="15">+15 ${T('sec')}</button><button class="tall go" data-a="restSkip">${s ? T('Start set {0}', k + 1) : T('Skip rest')}</button><button data-a="restAdj" data-v="-15">−15 ${T('sec')}</button>${holdBtn(a)}</div>`;
 }
 const restLeft = a => Math.ceil(wf.restLeftMs(a) / 1000);
 const holdBtn = (a, cls = '') => { const held = a.rest.held != null; return `<button class="${cls}" data-a="restHold" aria-label="${T(held ? 'Resume the rest timer' : 'Pause the rest timer')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${held ? 'M8 5.5v13l10.5-6.5z' : 'M9 6v12M15 6v12'}"/></svg></button>`; };
@@ -196,9 +209,9 @@ on('restAsk', () => {
 on('restPick', el => { const f = el.closest('form'); f.s.value = el.dataset.v; f.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); });
 on('restSave', f => { wf.setRestFor(f.dataset.uid, +f.s.value, f.keep.checked); closeModal(); go(); });
 function paintRest(a) {
-  const left = Math.max(0, restLeft(a)), b = $('#restLeft'), f = $('#restFill');
-  if (b) b.textContent = fmtDur(left);
-  if (f) f.style.width = `${Math.min(100, a.rest.total ? left / a.rest.total * 100 : 0)}%`;
+  const left = Math.max(0, restLeft(a)), t = fmtDur(left), f = $('#restFill');
+  for (const b of document.querySelectorAll('#restLeft,.rest .left')) { b.textContent = t; b.style.setProperty('--n', t.length); }
+  f?.style.setProperty('--left', a.rest.total ? Math.min(1, left / a.rest.total) : 0);
 }
 // Runs every second on every tab. Never redraws the page, so typing is not interrupted.
 export function tickRest() {
@@ -232,7 +245,7 @@ function keepTyped(uid, k, f, v) {
   store.update(st => { const s = st.active?.exercises.find(i => i.uid === uid)?.sets[k]; if (s && !s.done) (s.typed = s.typed || {})[f] = v; }, { silent: true });
 }
 on('typed', el => { fit(el); keepTyped(el.dataset.uid, +el.dataset.k, el.dataset.f, el.value); });
-const fit = el => { if (el.closest('.now')) el.classList.toggle('long', el.value.length > 3); };
+const fit = el => { if (el.closest('.now')) el.style.setProperty('--n', (el.value || el.placeholder).length); };
 on('exSetup', el => { const v = el.value.trim(); store.update(st => { if (v) st.exNotes[el.dataset.id] = v; else delete st.exNotes[el.dataset.id]; }, { silent: true }); });
 let lastTick = 0;
 const num = (v, lo, hi) => v === '' || isNaN(+v) ? '' : Math.max(lo, Math.min(hi, +v));
@@ -251,6 +264,7 @@ on('doneSet', el => {
   wf.completeSet(u, k, vals);
   haptic(30);
   go();
+  if (S().active?.rest) window.scrollTo(0, 0); // the rest screen is at the top
 });
 on('stepW', el => {
   const key = `${el.dataset.uid}-${el.dataset.k}`; const inp = $('#w-' + key); if (!inp) return;

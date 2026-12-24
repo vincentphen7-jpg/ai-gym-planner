@@ -30,7 +30,7 @@ export function renderSummary() {
   const sets = st.setsPerMuscle; const maxS = Math.max(1, ...Object.values(sets));
   const heat = m => sets[m] ? `color-mix(in srgb, var(--accent) ${Math.round(25 + 75 * sets[m] / maxS)}%, var(--m-base))` : 'var(--m-base)';
   const k = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  return `<section class="tile indigo sum-hero">
+  return `<section class="tile berry sum-hero">
     <p>${T('Workout summary')}</p><h1>${esc(T(h.name))}</h1>
     <p class="mute">${esc(dateLabel(h.endedAt, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))} · ${(h.muscles || []).map(ML).join(', ')}</p>
     <div class="kpis k3">${k(fmtDur(dur), T('Duration'))}${k(fmtDur(c.minutes.active * 60), T('Active time'))}${k(fmtDur(c.minutes.rest * 60), T('Rest time'))}
@@ -39,7 +39,7 @@ export function renderSummary() {
     <p class="mute small">${T('Calories are estimates.')} ${T('Likely between {0} and {1} kcal.', Math.round(c.range[0]), Math.round(c.range[1]))}</p>
   </section>
   ${calorieCard(c, h)}
-  ${sm.prs.length ? `<section class="tile pink pr"><h3>🏆 ${T('Personal records')}</h3><ul class="list">${sm.prs.map(p => `<li><b>${esc(p.name)}</b><span>${p.type === 'reps' ? p.value + ' ' + T('reps') : p.type === 'e1rm' ? 'e1RM ' + W(p.value) : W(p.value)}</span></li>`).join('')}</ul></section>` : ''}
+  ${sm.prs.length ? `<section class="tile rose pr"><h3>🏆 ${T('Personal records')}</h3><ul class="list">${sm.prs.map(p => `<li><b>${esc(p.name)}</b><span>${p.type === 'reps' ? p.value + ' ' + T('reps') : p.type === 'e1rm' ? 'e1RM ' + W(p.value) : W(p.value)}</span></li>`).join('')}</ul></section>` : ''}
   <section class="card"><h3>${T('Muscles trained')}</h3>${bodyMap({ fill: heat, labels: [T('Front'), T('Back')] })}
     <div class="chips">${Object.entries(sets).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([m, n]) => `<span class="chip on static">${ML(m)} ${Math.round(n * 10) / 10}</span>`).join('')}</div></section>
   <section class="card"><h3>${T('Performance analysis')}</h3>
@@ -71,26 +71,26 @@ function drawImage(h) {
   const sm = wf.summaryOf(h), st = sm.stats, c = sm.calories, u = units();
   const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350;
   const g = cv.getContext('2d');
-  const font = (w, s) => `${w} ${s}px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-  g.fillStyle = '#4338e8'; g.fillRect(0, 0, 1080, 1350);
+  const font = (w, s) => `${w} ${s}px 'Figtree', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+  g.fillStyle = '#c4154c'; g.fillRect(0, 0, 1080, 1350);
   g.fillStyle = '#fff'; g.font = font(600, 34); g.fillText(T('Workout summary'), 72, 110);
   g.fillStyle = '#fff'; g.font = font(800, 86); g.fillText(T(h.name).slice(0, 22), 72, 210);
-  g.fillStyle = '#dcd9ff'; g.font = font(500, 34); g.fillText(new Date(h.endedAt).toLocaleString(), 72, 265);
+  g.fillStyle = '#ffe3ea'; g.font = font(500, 34); g.fillText(new Date(h.endedAt).toLocaleString(), 72, 265);
   const dur = wf.elapsedMs(h) / 1000;
   const tiles = [[fmtDur(dur), 'Duration'], ['~' + Math.round(c.total) + ' kcal', 'Calories (est.)'], [fmtW(st.totalVolume, u, 0), 'Volume'], [String(st.workingSets), 'Working sets'], [String(st.totalReps), 'Total reps'], [String(sm.prs.length), 'PRs']];
   tiles.forEach(([v, l], i) => {
     const x = 72 + (i % 2) * 480, y = 330 + Math.floor(i / 2) * 170;
-    const [bg, fg] = [['#9af0c8', '#17152b'], ['#ff8fc4', '#17152b'], ['#17152b', '#fff'], ['#f3f1fa', '#17152b'], ['#9af0c8', '#17152b'], ['#ff8fc4', '#17152b']][i];
+    const [bg, fg] = [['#ffd3de', '#4d0a20'], ['#bfe0ff', '#0a2f66'], ['#0f4fa8', '#fff'], ['#fff', '#4d0a20'], ['#bfe0ff', '#0a2f66'], ['#ffd3de', '#4d0a20']][i];
     g.fillStyle = bg; g.beginPath(); g.roundRect ? g.roundRect(x, y, 450, 145, 40) : g.rect(x, y, 450, 145); g.fill();
     g.fillStyle = fg; g.font = font(800, 56); g.fillText(v, x + 32, y + 78);
     g.font = font(500, 28); g.fillText(T(l), x + 32, y + 120);
   });
   let y = 880;
-  g.fillStyle = '#9af0c8'; g.font = font(700, 32); g.fillText(T(sm.prs.length ? 'New records' : 'Top exercises'), 72, y); y += 56;
+  g.fillStyle = '#fff'; g.font = font(700, 32); g.fillText(T(sm.prs.length ? 'New records' : 'Top exercises'), 72, y); y += 56;
   const rows = sm.prs.length ? sm.prs.map(p => [p.name, p.type === 'reps' ? p.value + ' ' + T('reps') : fmtW(p.value, u)]) : st.perExercise.filter(p => p.sets).sort((a, b) => b.volume - a.volume).map(p => [p.name, p.sets + ' ' + T('sets') + ' · ' + fmtW(p.volume, u, 0)]);
   g.font = font(500, 36);
-  rows.slice(0, 6).forEach(([a, b]) => { g.fillStyle = '#fff'; g.fillText(a.slice(0, 30), 72, y); g.fillStyle = '#dcd9ff'; g.textAlign = 'right'; g.fillText(b, 1008, y); g.textAlign = 'left'; y += 58; });
-  g.fillStyle = '#dcd9ff'; g.font = font(500, 26); g.fillText('AI Gym Planner · ' + T('Calories are estimates.'), 72, 1300);
+  rows.slice(0, 6).forEach(([a, b]) => { g.fillStyle = '#fff'; g.fillText(a.slice(0, 30), 72, y); g.fillStyle = '#ffe3ea'; g.textAlign = 'right'; g.fillText(b, 1008, y); g.textAlign = 'left'; y += 58; });
+  g.fillStyle = '#ffe3ea'; g.font = font(500, 26); g.fillText('AI Gym Planner · ' + T('Calories are estimates.'), 72, 1300);
   return cv;
 }
 on('shareImg', async () => {

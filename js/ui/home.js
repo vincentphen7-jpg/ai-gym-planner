@@ -25,7 +25,6 @@ export function statusLabel(st) { return T(STATUS_LABEL[st]); }
 export function legend() { return `<div class="legend">${Object.entries(STATUS_COLORS).map(([k, c]) => `<span><i style="background:${c}"></i>${statusLabel(k)}</span>`).join('')}</div>`; }
 
 const cap = x => x[0].toUpperCase() + x.slice(1);
-const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
 const BUBBLE = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>';
 const ring = f => `<svg class="ring" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="33"/>${f > 0 ? `<circle class="on" cx="40" cy="40" r="33" pathLength="100" stroke-dasharray="${Math.min(100, f * 100)} 100" transform="rotate(-90 40 40)"/>` : ''}</svg>`;
 // The drawing on the big tile: a typical exercise of that workout that the person can do.
@@ -51,25 +50,27 @@ export function renderHome() {
   const { count, target } = weekStats();
   const lift = topLift(s.history, s.customExercises);
   const sess = jp.prog ? PROGRAMME.days[jp.prog] : null;
+  // The programme comes in one or two lengths; a generated workout in any.
+  const lengths = sess ? (sess.long.length ? [30, 60] : [30]) : [...new Set([15, 30, 45, 60, minutes])].sort((x, y) => x - y);
+  const dur = sess ? (lengths.includes(quick.minutes) ? quick.minutes : 30) : minutes;
   return `
-  <header class="top"><h1>${esc([greet, s.profile.name].filter(Boolean).join(', '))}</h1><span class="today">${esc(dateLabel(Date.now()))}</span></header>
   ${s.active ? `<section class="card resume"><div><b>${T('Unfinished workout')}</b><p class="mute">${esc(s.active.name)} · ${fmtDur(wf.elapsedMs(s.active) / 1000)}</p></div><button class="btn" data-a="goActive">${T('Resume workout')}</button></section>` : ''}
   ${updateReady() && !s.active ? `<section class="card backup"><b>${T('A new version is ready')}</b><p class="mute small">${T('It takes a few seconds. Your data stays as it is.')}</p><div class="row"><button class="btn small" data-a="reloadApp">${T('Update')}</button></div></section>` : ''}
   ${due ? `<section class="card backup"><b>${T('Back up your workouts')}</b><p class="mute small">${due.never ? T('Your data is only on this device and has never been backed up.') : T('{0} new workouts since your last backup, {1} days ago.', due.fresh, due.days)}</p><div class="row"><button class="btn small" data-a="expJson">${T('Back up now')}</button><button class="btn small ghost" data-a="backupLater">${T('Remind me in 3 days')}</button></div></section>` : ''}
   ${s.profile.setup === false ? `<section class="card setupcard"><b>${T('Set up your profile')}</b><p class="mute small">${T('Add your weight, experience, goal and any limitations, so workouts fit you. Everything stays on this device.')}</p><div class="row"><button class="btn small" data-a="setupAgain">${T('Set up')}</button><button class="btn small ghost" data-a="setupDone">${T('Not now')}</button></div></section>` : ''}
-  <section class="tile indigo hero">
-    ${tileArt(heroExercise(jp))}
-    <p>${sess ? `${T('Your programme')}, ${T('Week {0}', programmeWeek(s.history)).toLowerCase()}, 30 ${T('min')}` : T('Today, {0} min', minutes)}</p>
-    <h2>${esc(T(jp.name))}</h2>
-    <p class="small why">${esc(jp.why)}</p>
-    <div class="row wrap">${sess
-      ? `<button class="gobtn" data-a="progOpen" data-day="${jp.prog}" data-v="30" aria-label="${T('{0} min version', 30)}">${PLAY}</button>${sess.long.length ? `<button class="btn white" data-a="progOpen" data-day="${jp.prog}" data-v="60">${T('{0} min version', 60)}</button>` : ''}`
-      : `<button class="gobtn" data-a="startRec" data-cat="${jp.category}" aria-label="${T('Start workout')}">${PLAY}</button><button class="btn white" data-a="viewRec" data-cat="${jp.category}">${T('See the plan')}</button>`}</div>
+  <section class="hero">
+    <p class="hello">${esc([greet, s.profile.name].filter(Boolean).join(', '))} · ${esc(dateLabel(Date.now()))}</p>
+    <h1${T(jp.name).length > 16 ? ' class="long"' : ''}>${T(jp.rest ? 'Next' : 'Today')}<br>${esc(T(jp.name))}</h1>
+    <div class="herotop">${tileArt(heroExercise(jp))}
+      <p class="why"><b>${sess ? T('{0} exercises', sess.short.length + (dur === 60 ? sess.long.length : 0)) : T('{0} min', dur)}</b>${esc(jp.why)}</p>
+      ${sess ? '' : `<button class="link" data-a="viewRec" data-cat="${jp.category}">${T('See the plan')}</button>`}</div>
+    <div class="mins"><p class="lbl">${T('How long do you have?')}</p>${chips(lengths.map(d => [d, d]), { name: 'minutes', selected: dur, action: 'quickPick' })}</div>
+    ${sess ? `<button class="dome" data-a="progOpen" data-day="${jp.prog}" data-v="${dur}">${T('Start')}</button>` : `<button class="dome" data-a="startRec" data-cat="${jp.category}">${T('Start')}</button>`}
   </section>
   <div class="bento">
-    <a class="tile mint sess" href="#review"><span><b class="num">${count}/${target}</b>${T(target === 1 ? 'session' : 'sessions')}</span>${ring(count / target)}</a>
-    <a class="tile pink" href="#workout"><span>${T('Ready, estimated')}</span><b class="mid">${ready.length ? esc(cap(ready.slice(0, 3).map(g => T(cap(g)).toLowerCase()).join(', '))) : T('Rest first')}</b></a>
-    <a class="tile black" href="#progress"><span>${lift ? esc(lift.name) : T('Your best lift')}</span><b class="mid">${lift ? `${W(lift.weight)}${lift.step > 0 ? ` <small>+${wNum(lift.step)}</small>` : ''}` : T('Shows up after your first workout')}</b></a>
+    <a class="tile sky sess" href="#review"><span><b class="num">${count}/${target}</b>${T(target === 1 ? 'session' : 'sessions')}</span>${ring(count / target)}</a>
+    <a class="tile rose" href="#workout"><span>${T('Ready, estimated')}</span><b class="mid">${ready.length ? esc(cap(ready.slice(0, 3).map(g => T(cap(g)).toLowerCase()).join(', '))) : T('Rest first')}</b></a>
+    <a class="tile navy" href="#progress"><span>${lift ? esc(lift.name) : T('Your best lift')}</span><b class="mid">${lift ? `${W(lift.weight)}${lift.step > 0 ? ` <small>+${wNum(lift.step)}</small>` : ''}` : T('Shows up after your first workout')}</b></a>
     <a class="tile lilac" href="#coach"><span class="hd">${T('Ask the coach')}${BUBBLE}</span><span>"${T('How many sets for chest?')}"</span></a>
   </div>
   ${jp.prog ? '' : `<section class="card"><div class="hd"><h3>${T('Your programme')}</h3><a href="#programme">${T('See all')} →</a></div><p class="mute small">${T('Next session')}: <b>${esc(PROGRAMME.days[nextProgrammeDay(s.history)].name)}</b> · ${T('Week {0}', programmeWeek(s.history))}</p>${progButtons(nextProgrammeDay(s.history))}</section>`}

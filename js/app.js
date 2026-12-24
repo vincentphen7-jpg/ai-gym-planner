@@ -44,7 +44,7 @@ function render() {
   catch (e) { console.error(e); noteError(e); main.innerHTML = `<section class="card"><h2>${T('Something went wrong')}</h2><p class="mute">${T('Your data is still saved.')}</p><p class="mute small">${String(e.message).replace(/[<&]/g, '')}</p><div class="row wrap"><a class="btn" href="#home">${T('Home')}</a><button class="btn ghost" data-a="report">${T('Report a problem')}</button></div></section>`; }
   main.dataset.route = route;
   document.body.dataset.route = route;
-  renderNav(); renderRest();
+  renderNav(); renderRest(); themeColor();
   window.__booted = true;
   window.scrollTo(0, y);
   if (focusId && same) { const el = document.getElementById(focusId); if (el && el.tagName === 'INPUT' && el.type === 'search') { el.focus(); const v = el.value; el.value = ''; el.value = v; } }
@@ -56,12 +56,14 @@ function renderNav() {
   $('#nav').innerHTML = NAV.map(([k, l, d]) => `<a href="#${k === 'workout' && a ? 'active' : k}" class="${tab === k ? 'on' : ''}" aria-label="${T(l)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg><span>${T(l)}</span>${k === 'workout' && a ? '<i class="live"></i>' : ''}</a>`).join('');
 }
 
+// The phone's own bar at the top takes the colour of the screen.
+export function themeColor() { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.body).backgroundColor; }
 export function applyTheme() {
   const t = S().settings.theme;
   const dark = t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : t !== 'light';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.documentElement.dataset.amoled = t === 'amoled' ? '1' : '';
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'amoled' ? '#000000' : dark ? '#100f1d' : '#ffffff';
+  themeColor();
   try { localStorage.setItem('gymplanner.theme', [document.documentElement.dataset.theme, t === 'amoled' ? '1' : ''].join()); } catch {} // read by index.html before the first paint
 }
 

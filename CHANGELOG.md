@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.0
+A new look: one screen, one colour. Pink before a workout, raspberry during a set, blue while you rest. In light, dark and AMOLED black.
+
+### Changed
+- Home opens with today's workout, how long you have, and one giant Start button.
+- During a set the weight and the repetitions fill the screen, with one giant Done button.
+- Resting fills the whole screen with blue that drains away. It shows what comes next; pause, 15 seconds more or less, and starting the set are one tap.
+- Every other screen, the picture you share and the phone's top bar follow the new colours.
+- The font is Figtree (SIL Open Font License).
+
 ## 1.7.0
 First start, quicker logging, a better rest timer, deeper progress and more safety.
 

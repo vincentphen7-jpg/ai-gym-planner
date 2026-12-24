@@ -150,11 +150,11 @@ function headline(all) {
   const names = [...new Set(prs.map(p => p.name))];
   const r = weekReview({ history: s.history, custom: s.customExercises, profile: s.profile, weekStart: mon, sessionsTarget: target });
   const n = Math.max(target, count), boxes = Array.from({ length: Math.min(7, n) }, (_, i) => `<i class="${i < count ? 'on' : ''}">${i < count ? '<svg class="ico" viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-8.5"/></svg>' : ''}</i>`).join('');
-  return `<section class="tile black lift">${lift ? `<h2>${lift.gain > 0 ? T('{0} up {1}', esc(lift.name), W(lift.gain)) : `${esc(lift.name)} ${W(lift.weight)}`}</h2>
+  return `<section class="tile navy lift">${lift ? `<h2>${lift.gain > 0 ? T('{0} up {1}', esc(lift.name), W(lift.gain)) : `${esc(lift.name)} ${W(lift.weight)}`}</h2>
     <div class="lbars">${lift.points.map(p => `<div><b>${wNum(p.weight)}</b><i style="height:${Math.round(p.weight / top * 150)}px"></i><span>${esc(dateLabel(p.date, { day: 'numeric', month: 'short' }))}</span></div>`).join('')}</div>` : `<h2>${T('Your best lift')}</h2><p>${T('Shows up after your first workout')}</p>`}</section>
   <div class="bento">
-    <a class="tile mint" href="#review"><b class="num">${count}/${target}</b><span class="boxes" aria-hidden="true">${boxes}</span><b>${T('sessions this week')}</b></a>
-    <section class="tile pink"><b class="num">${names.length}</b><span class="small">${names.slice(0, 2).map(esc).join('<br>')}</span><b>${T('new records this week')}</b></section>
+    <a class="tile sky" href="#review"><b class="num">${count}/${target}</b><span class="boxes" aria-hidden="true">${boxes}</span><b>${T('sessions this week')}</b></a>
+    <section class="tile rose"><b class="num">${names.length}</b><span class="small">${names.slice(0, 2).map(esc).join('<br>')}</span><b>${T('new records this week')}</b></section>
   </div>
   <a class="card setcard" href="#review"><div class="hd"><h3>${T('Sets per muscle this week')}</h3><span aria-hidden="true">›</span></div><div class="hbars">${r.groups.map(g => `<div class="hb"><span>${esc(T(g.g))}</span><div class="hbt"><i style="width:${Math.min(100, g.n / g.target * 100)}%"></i></div><b>${Math.round(g.n * 10) / 10}/${g.target}</b></div>`).join('')}</div></a>`;
 }
