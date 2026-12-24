@@ -7,9 +7,9 @@ const S = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__gym.store.ge
 const hash = async h => { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(250); };
 const set = async fn => { await p.evaluate(fn); await p.evaluate(() => window.__gym.store.save(true)); await p.reload(); await p.waitForTimeout(400); };
 await p.goto('http://localhost:8080/index.html'); await p.waitForTimeout(400); await p.click('[data-a=wSkip]'); await p.waitForTimeout(200);
-ok('Starts light, with the bundled font', await p.evaluate(() => document.documentElement.dataset.theme === 'light' && document.fonts.check('800 20px "Plus Jakarta Sans"')));
+ok('Starts light, with the bundled font', await p.evaluate(() => document.documentElement.dataset.theme === 'light' && document.fonts.check('800 20px "Figtree"')));
 ok('New user: headline tiles explain themselves', /Shows up after your first workout/.test(await p.locator('.bento').innerText()));
-await hash('progress'); ok('Progress works without history', await p.locator('.tile.black').count() === 1);
+await hash('progress'); ok('Progress works without history', await p.locator('.tile.navy').count() === 1);
 
 // Upgrade: the old dark default becomes light once, and choosing dark again sticks.
 await set(() => { localStorage.setItem('gymplanner.v1', JSON.stringify({ ...window.__gym.store.get(), settings: { theme: 'dark', lang: 'en', units: 'kg' } })); window.__gym.store.load(); });

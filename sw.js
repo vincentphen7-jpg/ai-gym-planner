@@ -1,5 +1,5 @@
 // Offline-first service worker: the whole app is stored at install and always served from one version.
-const VERSION = 'gym-v1.7.0'; // same number as js/version.js
+const VERSION = 'gym-v1.8.0'; // same number as js/version.js
 // Pictures have their own cache, so an app update does not download them again. Rename it when pictures change.
 const MEDIA = 'gym-media-1';
 // Caches of this app only. Other apps on the same address (GitHub Pages shares it between repositories) are left alone.
@@ -7,7 +7,7 @@ const OURS = /^gym-(v\d+\.\d+\.\d+|media-\d+)$/;
 const ASSETS = [
   "./",
   "css/app.css",
-  "fonts/plus-jakarta-sans.woff2",
+  "fonts/figtree.woff2",
   "icons/apple-touch-icon.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
