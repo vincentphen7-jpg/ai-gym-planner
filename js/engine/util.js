@@ -6,11 +6,16 @@ export const round = (v, step) => Math.round(v / step) * step;
 export const sum = (a, f = x => x) => a.reduce((s, x) => s + (f(x) || 0), 0);
 export const toDisplay = (kg, units) => units === 'lb' ? kg / KG_PER_LB : kg;
 export const fromDisplay = (v, units) => units === 'lb' ? v * KG_PER_LB : v;
+// A weight as a person would write it: quarter steps (21.25) stay exact. Kilograms are stored, so pounds are first put back on their own step.
+export function niceW(kg, units) {
+  const v = toDisplay(+kg, units); if (units !== 'lb') return Math.round(v * 100) / 100;
+  const q = Math.round(v * 4) / 4; return Math.abs(q - v) < 0.03 ? q : Math.round(v * 10) / 10;
+}
 export function fmtW(kg, units, dec) {
   if (kg == null || isNaN(kg)) return '–';
   const v = toDisplay(kg, units);
-  const d = dec ?? (Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1);
-  return v.toFixed(d) + ' ' + units;
+  if (dec != null) return v.toFixed(dec) + ' ' + units;
+  return `${Math.abs(v) < 1000 ? niceW(kg, units) : Math.round(v)} ${units}`;
 }
 export function fmtDur(sec) {
   sec = Math.max(0, Math.round(sec));

@@ -1,4 +1,5 @@
 // Interactive front/back muscle map (simplified anatomical illustration).
+import { T, ML } from '../i18n.js';
 // Regions carry data-m="<muscle>" so taps can select muscles.
 
 const FRONT_SIDE = [ // left side; mirrored for the right
@@ -38,7 +39,7 @@ function regions(side, center, fill, sel, interactive) {
   const shape = ([m, d], mirror) => {
     const f = fill(m);
     const s = sel?.has(m);
-    return `<path d="${d}" data-m="${m}" ${mirror ? 'transform="translate(120 0) scale(-1 1)"' : ''} fill="${f}" class="mreg${s ? ' sel' : ''}${interactive ? ' tap' : ''}"><title>${m.replace('_', ' ')}</title></path>`;
+    return `<path d="${d}" data-m="${m}" ${mirror ? 'transform="translate(120 0) scale(-1 1)"' : ''} fill="${f}" class="mreg${s ? ' sel' : ''}${interactive ? ' tap' : ''}"><title>${ML(m)}</title></path>`;
   };
   return side.map(r => shape(r, false) + shape(r, true)).join('') + center.map(r => shape(r, false)).join('');
 }
@@ -46,8 +47,8 @@ function regions(side, center, fill, sel, interactive) {
 /**
  * fill: (muscle) => css color; sel: Set of selected muscles; interactive: adds tap class.
  */
-export function bodyMap({ fill = () => 'var(--m-base)', sel = null, interactive = false, labels = ['Front', 'Back'] } = {}) {
-  const view = (side, center, label) => `<figure class="bm"><svg viewBox="16 4 88 210" role="img" aria-label="${label} muscle map">
+export function bodyMap({ fill = () => 'var(--m-base)', sel = null, interactive = false, labels = [T('Front'), T('Back')] } = {}) {
+  const view = (side, center, label) => `<figure class="bm"><svg viewBox="16 4 88 210" role="img" aria-label="${T('Muscle map')}: ${label}">
     <g class="sil">${SILHOUETTE}</g>${regions(side, center, fill, sel, interactive)}</svg><figcaption>${label}</figcaption></figure>`;
   return `<div class="bodymap">${view(FRONT_SIDE, FRONT_CENTER, labels[0])}${view(BACK_SIDE, BACK_CENTER, labels[1])}</div>`;
 }

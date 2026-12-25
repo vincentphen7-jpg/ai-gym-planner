@@ -1,6 +1,6 @@
 import * as store from '../store.js';
-import { T, ML } from '../i18n.js';
-import { esc, S, on, W, wNum, ex, dateLabel, closeModal, removed, toast, units } from './common.js';
+import { T, TN, ML, locale } from '../i18n.js';
+import { esc, S, on, W, wNum, ex, prText, dateLabel, closeModal, removed, toast, units } from './common.js';
 import { barChart, lineChart, hBars } from './charts.js';
 import { sessionStats } from '../engine/volume.js';
 import * as wf from '../workflow.js';
@@ -33,7 +33,6 @@ function rangeBounds() {
   if (f.range === 'all') return [0, end];
   return [parseLocalDate(f.range === 'custom' && f.from ? f.from : addDays(last, 1 - (+f.range || 30))).getTime(), end];
 }
-const locale = () => S().settings.lang === 'id' ? 'id-ID' : 'en-GB';
 function bucketKey(ts) {
   const d = new Date(ts);
   if (f.group === 'month') return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -88,6 +87,13 @@ export function renderProgress() {
   const prs = allRecentPRs(all, s.customExercises, s.profile.weight, 8);
   const bw = [...s.bodyweightLog].sort((a, b) => a.date < b.date ? -1 : 1).filter(b => parseLocalDate(b.date).getTime() >= start - 86400000 && parseLocalDate(b.date).getTime() <= end);
   const tile = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  const weight = `<section class="card"><h3>${T('Body weight')}</h3>${bw.length ? lineChart(bw.map(b => ({ label: bucketLabel(b.date), value: toDisplay(b.kg, u) })), { unit: u }) : ''}
+    <form class="row" data-s="logBw"><input type="number" step="any" inputmode="decimal" name="w" placeholder="${u}" aria-label="${T('Body weight')}" required><button class="btn">${T('Save')}</button></form></section>
+  ${bodyCard(start, end)}`;
+  // Before the first workout there is one message, not a page full of empty charts.
+  if (!all.length) return `<header class="top"><h1>${T('Progress')}</h1></header>
+  <section class="card empty-state"><h2>${T('No workouts yet')}</h2><p class="mute">${T('After your first workout you see your best lifts, sets per muscle and records here.')}</p><a class="btn" href="#home">${T("Today's workout")}</a></section>
+  ${weight}`;
   return `<header class="top"><h1>${T('Progress')}</h1></header>
   ${headline(all)}
   <section class="card filters-card">
@@ -95,32 +101,30 @@ export function renderProgress() {
     <select data-c="pGroup" aria-label="${T('Group by')}">${[['day', T('Day')], ['week', T('Week')], ['month', T('Month')]].map(([v, l]) => `<option value="${v}" ${f.group === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     ${f.range === 'custom' ? `<div class="row wrap"><input type="date" value="${f.from}" data-c="pFrom" aria-label="${T('From')}"><input type="date" value="${f.to}" data-c="pTo" aria-label="${T('Until')}"></div>` : ''}
   </section>
-  <section class="card"><div class="kpis k3">${tile(rows.length, T('Total workouts'))}${tile(fmtDur(totMin * 60), T('Total time'))}${tile(W(totVol).replace(/\.\d/, ''), T('Volume'))}
+  ${!rows.length ? `<section class="card"><p class="mute">${T('No workouts in this period. Choose a longer one above.')}</p></section>` : `<section class="card"><div class="kpis k3">${tile(rows.length, T('Total workouts'))}${tile(fmtDur(totMin * 60), T('Total time'))}${tile(W(Math.round(totVol)), T('Volume'))}
     ${tile('~' + Math.round(totK), T('Calories burned'))}${tile(rows.length ? '~' + Math.round(totK / rows.length) : '–', T('kcal per workout'))}${tile(rows.length ? `${Math.round(totMin / rows.length)} ${T('min')}` : '–', T('Average length'))}
     ${tile(perWeek.toFixed(1), T('workouts per week'))}${weeks >= 4 ? tile((perWeek * 365.25 / 84).toFixed(1), T('workouts per month')) : tile(rows.reduce((a, r) => a + r.st.workingSets, 0), T('Working sets'))}${tile(rpes.length ? (rpes.reduce((a, b) => a + b, 0) / rpes.length).toFixed(1) : '–', T('Average RPE'))}</div>
-    ${compareCard(rows, was)}</section>
+    ${compareCard(rows, was)}</section>`}
   ${wks.length ? `<section class="card"><div class="hd"><h3>${T('Consistency')}</h3><span class="mute small">${T('target {0} days a week', target)}</span></div><p><b>${T('{0} of {1} weeks on target', met, full)}</b>${streak(wks) > 1 ? ` · ${T('{0} in a row', streak(wks))}` : ''}</p><div class="wkdots" role="img" aria-label="${T('{0} of {1} weeks on target', met, full)}">${wks.slice(-53).map(w => `<i class="${w.ok ? 'on' : w.n ? 'some' : ''}" title="${esc(bucketDay(w.week))}: ${w.n}"></i>`).join('')}</div>
     <div class="legend"><span><i class="on"></i>${T('on target')}</span><span><i class="some"></i>${T('some training')}</span><span><i class="none"></i>${T('none')}</span></div></section>` : ''}
   <section class="card"><h3>${T('Workouts per month')}</h3>${barChart(months(all))}</section>
-  <section class="card"><h3>${T('Training volume')} · ${u}</h3>${barChart(keys.map(k => ({ label: bucketLabel(k), value: toDisplay(agg[k].vol, u) })), { unit: u })}</section>
-  <section class="card"><h3>${T('Calories burned')} (${T('est.')})</h3>${barChart(keys.map(k => ({ label: bucketLabel(k), value: agg[k].kcal })), { unit: 'kcal' })}</section>
-  <section class="card"><h3>${T('Duration')} (${T('min')})</h3>${lineChart(keys.filter(k => agg[k].n).map(k => ({ label: bucketLabel(k), value: agg[k].min / agg[k].n })), { unit: 'min' })}</section>
-  <section class="card"><h3>${T('Intensity')} (${T('avg RPE')})</h3>${lineChart(keys.filter(k => agg[k].rpe.length).map(k => ({ label: bucketLabel(k), value: agg[k].rpe.reduce((a, b) => a + b, 0) / agg[k].rpe.length })), { empty: T('Log RPE or RIR during sets to see intensity trends') })}</section>
-  <section class="card"><h3>${T('Exercise progress')}</h3>
-    ${exIds.length ? `<select data-c="pEx" aria-label="${T('Exercises')}">${exIds.map(id => `<option value="${id}" ${id === f.exId ? 'selected' : ''}>${esc(ex(id)?.name || id)}</option>`).join('')}</select>
+  ${!rows.length ? '' : `<section class="card"><h3>${T('Training volume')} · ${u}</h3>${barChart(keys.map(k => ({ label: bucketLabel(k), value: toDisplay(agg[k].vol, u) })), { unit: u })}</section>
+  <section class="card"><h3>${T('Calories burned')} (${T('est.')})</h3>${barChart(keys.map(k => ({ label: bucketLabel(k), value: agg[k].kcal })), { unit: T('kcal') })}</section>
+  <section class="card"><h3>${T('Duration')} (${T('min')})</h3>${lineChart(keys.filter(k => agg[k].n).map(k => ({ label: bucketLabel(k), value: agg[k].min / agg[k].n })), { unit: T('min') })}</section>
+  ${!rpes.length ? '' : `<section class="card"><h3>${T('Intensity')} (${T('avg RPE')})</h3>${lineChart(keys.filter(k => agg[k].rpe.length).map(k => ({ label: bucketLabel(k), value: agg[k].rpe.reduce((a, b) => a + b, 0) / agg[k].rpe.length })))}</section>`}`}
+  ${!exIds.length ? '' : `<section class="card"><h3>${T('Exercise progress')}</h3>
+    <select data-c="pEx" aria-label="${T('Exercises')}">${exIds.map(id => `<option value="${id}" ${id === f.exId ? 'selected' : ''}>${esc(ex(id)?.name || id)}</option>`).join('')}</select>
     ${lastVerdict(all)}<button class="btn small ghost" data-a="exHist" data-id="${esc(f.exId)}">${T('Full history')}</button>
     <p class="lbl">${T('Estimated 1RM')} · ${u}</p>${lineChart(exH.map(x => ({ label: dateLabel(x.date, { day: 'numeric', month: 'numeric' }), value: toDisplay(Math.max(...x.sets.map(z => e1rm(z.weight, z.reps))), u) })), { unit: u })}
-    <p class="lbl">${T('Top weight')} · ${u}</p>${lineChart(exH.map(x => ({ label: dateLabel(x.date, { day: 'numeric', month: 'numeric' }), value: toDisplay(Math.max(...x.sets.map(z => +z.weight || 0)), u) })), { unit: u })}` : `<p class="mute">${T('No workouts yet')}</p>`}
-  </section>
-  <section class="card"><h3>${T('Sets per muscle')}</h3>${hBars(Object.entries(sets).sort((a, b) => b[1] - a[1]).map(([m, n]) => ({ label: ML(m), value: Math.round(n * 10) / 10 })))}</section>
+    <p class="lbl">${T('Top weight')} · ${u}</p>${lineChart(exH.map(x => ({ label: dateLabel(x.date, { day: 'numeric', month: 'numeric' }), value: toDisplay(Math.max(...x.sets.map(z => +z.weight || 0)), u) })), { unit: u })}
+  </section>`}
+  ${!rows.length ? '' : `<section class="card"><h3>${T('Sets per muscle')}</h3>${hBars(Object.entries(sets).sort((a, b) => b[1] - a[1]).map(([m, n]) => ({ label: ML(m), value: Math.round(n * 10) / 10 })))}</section>
   <section class="card"><h3>${T('Muscle group distribution')}</h3>${hBars(Object.entries(vol).sort((a, b) => b[1] - a[1]).map(([m, v]) => ({ label: ML(m), value: Math.round(v / totalMV * 100) })), { unit: '%', max: 100 })}</section>
-  <section class="card"><h3>${T('Most performed')}</h3><ul class="hist">${Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, c]) => `<li><button class="rowlink" data-a="exHist" data-id="${esc(id)}"><b>${esc(ex(id)?.name || id)}</b><span>${c}× ›</span></button></li>`).join('') || `<li class="mute">${T('No data in this period')}</li>`}</ul></section>
-  <section class="card"><h3>${T('Personal records')}</h3>${prs.length ? `<ul class="list">${prs.map(p => `<li><button class="link" data-a="exHist" data-id="${esc(p.exId)}">${esc(p.name)}</button><span>${p.type === 'reps' ? p.value + ' ' + T('reps') : p.type === 'e1rm' ? 'e1RM ' + W(p.value) : W(p.value)} · ${esc(dateLabel(p.date, { day: 'numeric', month: 'short' }))}</span></li>`).join('')}</ul>` : `<p class="mute">${T('PRs appear once you repeat exercises.')}</p>`}</section>
-  <section class="card"><h3>${T('Body weight')}</h3>${lineChart(bw.map(b => ({ label: bucketLabel(b.date), value: toDisplay(b.kg, u) })), { unit: u })}
-    <form class="row" data-s="logBw"><input type="number" step="any" inputmode="decimal" name="w" placeholder="${u}" aria-label="${T('Body weight')}" required><button class="btn">${T('Save')}</button></form></section>
-  ${bodyCard(start, end)}
+  <section class="card"><h3>${T('Most performed')}</h3><ul class="hist">${Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, c]) => `<li><button class="rowlink" data-a="exHist" data-id="${esc(id)}"><b>${esc(ex(id)?.name || id)}</b><span>${c}× ›</span></button></li>`).join('')}</ul></section>`}
+  ${prs.length ? `<section class="card"><h3>${T('Personal records')}</h3><ul class="list">${prs.map(p => `<li><button class="link" data-a="exHist" data-id="${esc(p.exId)}">${esc(p.name)}</button><span>${prText(p)} · ${esc(dateLabel(p.date, { day: 'numeric', month: 'short' }))}</span></li>`).join('')}</ul></section>` : ''}
+  ${weight}
   ${calendar()}
-  <section class="card"><h3>${T('History')}</h3><ul class="hist">${[...all].reverse().slice(0, 60).map(h => { const c = cache(h); return `<li><button class="rowlink" data-a="openSummary" data-id="${h.id}"><div><b>${esc(T(h.name))}</b><p class="mute small">${esc(dateLabel(h.endedAt))} · ${Math.round(c.min)} min · ${W(c.st.totalVolume)} · ~${Math.round(c.c.total)} kcal</p></div><span>›</span></button></li>`; }).join('') || `<li class="mute">${T('No workouts yet')}</li>`}</ul></section>`;
+  <section class="card"><h3>${T('History')}</h3><ul class="hist">${[...all].reverse().slice(0, 60).map(h => { const c = cache(h); return `<li><button class="rowlink" data-a="openSummary" data-id="${esc(h.id)}"><div><b>${esc(TN(h.name))}</b><p class="mute small">${esc(dateLabel(h.endedAt))} · ${Math.round(c.min)} ${T('min')} · ${W(c.st.totalVolume)} · ~${Math.round(c.c.total)} ${T('kcal')}</p></div><span>›</span></button></li>`; }).join('')}</ul></section>`;
 }
 
 const bucketDay = d => dateLabel(parseLocalDate(d), { day: 'numeric', month: 'short' });
@@ -134,7 +138,7 @@ function months(all) {
 function compareCard(rows, was) {
   if (!was?.length || !rows.length) return '';
   const add = (l, g) => l.reduce((a, r) => a + g(r), 0), line = (label, g, show) => { const a = add(rows, g), b = add(was, g), d = b ? Math.round((a - b) / b * 100) : null; return `<li><b>${label}</b><span>${show(b)} → ${show(a)}${d ? ` <b class="${d > 0 ? 'up' : ''}">${d > 0 ? '+' : '−'}${Math.abs(d)}%</b>` : ''}</span></li>`; };
-  return `<details><summary>${T('Compared with the period before')}</summary><ul class="list">${line(T('Workouts'), () => 1, v => v)}${line(T('Total time'), r => r.min, v => fmtDur(v * 60))}${line(T('Volume'), r => r.st.totalVolume, v => W(v).replace(/\.\d/, ''))}${line(T('Working sets'), r => r.st.workingSets, v => v)}</ul><p class="mute small">${T('More volume means more work done. On its own it does not prove muscle growth.')}</p></details>`;
+  return `<details><summary>${T('Compared with the period before')}</summary><ul class="list">${line(T('Workouts'), () => 1, v => v)}${line(T('Total time'), r => r.min, v => fmtDur(v * 60))}${line(T('Volume'), r => r.st.totalVolume, v => W(Math.round(v)))}${line(T('Working sets'), r => r.st.workingSets, v => v)}</ul><p class="mute small">${T('More volume means more work done. On its own it does not prove muscle growth.')}</p></details>`;
 }
 function lastVerdict(all) {
   const e = ex(f.exId), [a, b] = e ? exerciseHistory(f.exId, all) : []; if (!a) return '';
@@ -176,7 +180,7 @@ function bodyCard(start, end) {
   }
   return `<section class="card"><h3>${T('Body measurements')}</h3>${note}
     ${all.length ? `<p class="lbl">${T('Waist')} · cm</p>${lineChart(w, { unit: 'cm', empty: T('No data in this period') })}<p class="lbl">${T('Upper arm')} · cm</p>${lineChart(a, { unit: 'cm', empty: T('No data in this period') })}` : `<p class="mute">${T('Measure every 2 weeks, in the morning. Waist at belly-button height, arm relaxed at its thickest point.')}</p>`}
-    <form class="form grid2" data-s="logBody"><label>${T('Waist')} (cm)<input type="number" step="any" min="30" max="250" inputmode="decimal" name="waist" placeholder="${last('waist') || ''}"></label><label>${T('Upper arm')} (cm)<input type="number" step="0.1" min="10" max="80" inputmode="decimal" name="arm" placeholder="${last('arm') || ''}"></label><button class="btn">${T('Save')}</button></form>
+    <form class="form grid2" data-s="logBody"><label>${T('Waist')} (cm)<input type="number" step="any" min="30" max="250" inputmode="decimal" name="waist" placeholder="${last('waist') || ''}"></label><label>${T('Upper arm')} (cm)<input type="number" step="any" min="10" max="80" inputmode="decimal" name="arm" placeholder="${last('arm') || ''}"></label><button class="btn">${T('Save')}</button></form>
     ${all.length ? `<details><summary>${T('All measurements')}</summary><ul class="list">${[...all].reverse().map(m => `<li><b>${esc(dateLabel(parseLocalDate(m.date), { day: 'numeric', month: 'short', year: 'numeric' }))}</b><span>${[m.waist && `${T('Waist')} ${m.waist}`, m.arm && `${T('Upper arm')} ${m.arm}`].filter(Boolean).join(' · ')} <button class="mini" data-a="bodyDel" data-d="${esc(m.date)}" aria-label="${T('Delete')}">×</button></span></li>`).join('')}</ul></details>` : ''}</section>`;
 }
 on('logBody', form => {
@@ -199,10 +203,10 @@ function calendar() {
   for (let d = 1; d <= days; d++) {
     const k = localDate(new Date(y, m, d));
     const dn = done[k], sc = sched[k];
-    cells += dn ? `<button class="cd done${k === today ? ' today' : ''}" data-a="openSummary" data-id="${dn[dn.length - 1].id}" title="${esc(dn.map(h => h.name).join(', '))}">${d}</button>`
+    cells += dn ? `<button class="cd done${k === today ? ' today' : ''}" data-a="openSummary" data-id="${esc(dn[dn.length - 1].id)}" title="${esc(dn.map(h => TN(h.name)).join(', '))}">${d}</button>`
       : `<span class="cd${sc ? ' sched' : ''}${k === today ? ' today' : ''}" title="${sc ? esc(T(sessionName(sc))) : ''}">${d}</span>`;
   }
-  return `<section class="card"><div class="hd"><button class="icon" data-a="calNav" data-d="-1" aria-label="${T('Previous month')}">‹</button><h3>${base.toLocaleDateString(s.settings.lang === 'id' ? 'id-ID' : 'en-GB', { month: 'long', year: 'numeric' })}</h3><button class="icon" data-a="calNav" data-d="1" aria-label="${T('Next month')}">›</button></div>
+  return `<section class="card"><div class="hd"><button class="icon" data-a="calNav" data-d="-1" aria-label="${T('Previous month')}">‹</button><h3>${base.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })}</h3><button class="icon" data-a="calNav" data-d="1" aria-label="${T('Next month')}">›</button></div>
     <div class="cal">${(s.settings.lang === 'id' ? ['S', 'S', 'R', 'K', 'J', 'S', 'M'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S']).map(x => `<b>${x}</b>`).join('')}${cells}</div>
     <div class="legend"><span><i class="lg-done"></i>${T('completed')}</span><span><i class="lg-sched"></i>${T('planned')}</span></div></section>`;
 }

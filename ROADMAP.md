@@ -1,6 +1,6 @@
 # Roadmap
 
-What is left after 1.7.0. Nothing here is promised.
+What is left after 1.9.0. Nothing here is promised.
 
 ## To check on real devices
 - iPhone (Safari, installed app) and Android: the keyboard, the rest timer with a locked screen and in low power mode, the optional rest message.
@@ -8,7 +8,6 @@ What is left after 1.7.0. Nothing here is promised.
 
 ## Ideas
 - Exercise tempo as an input for time and calories.
-- Movement steps and safety notes in Indonesian.
 
 ## Not possible in this kind of app
 | Wish | What it needs |

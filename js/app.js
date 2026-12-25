@@ -1,7 +1,7 @@
 // App shell: routing, navigation, theme, offline/PWA wiring.
 import * as store from './store.js';
 import { setLang, T } from './i18n.js';
-import { bindGlobal, S, $, closeModal, on, toast, undoRemoved } from './ui/common.js';
+import { bindGlobal, S, $, closeModal, focusMark, on, toast, undoRemoved } from './ui/common.js';
 import { renderHome } from './ui/home.js';
 import { renderGenerator, renderPlan, renderWeek, renderTemplates, renderProgramme } from './ui/workout.js';
 import { renderLibrary } from './ui/library.js';
@@ -26,7 +26,11 @@ const VIEWS = {
 const TAB_OF = { home: 'home', summary: 'home', workout: 'workout', plan: 'workout', week: 'workout', library: 'workout', templates: 'workout', programme: 'workout', review: 'progress', active: 'workout', progress: 'progress', coach: 'coach', profile: 'profile' };
 const NAV = [['home', 'Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'], ['workout', 'Workout', 'M2 9h3v6H2zM19 9h3v6h-3zM6 6h3v12H6zM15 6h3v12h-3zM9 11h6v2H9z'], ['progress', 'Progress', 'M4 20V10M10 20V4M16 20v-7M22 20H2'], ['coach', 'AI Coach', 'M4 5h16v11H8l-4 4z'], ['profile', 'Profile', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0']];
 
+// What the screen is called, for the tab, the task switcher and screen readers.
+const TITLE = { home: 'Home', workout: 'Workout', plan: 'Plan', week: 'Week', library: 'Library', templates: 'Templates', programme: 'Programme', review: 'Weekly review', active: 'Workout in progress', summary: 'Workout summary', progress: 'Progress', coach: 'AI Coach', profile: 'Profile', welcome: 'Welcome' };
+
 let route = null, lastDay = localDate();
+let booted = false;
 export function current() { return route; }
 export function go(to) {
   if (to && to !== route) { location.hash = to; return; } // hashchange renders
@@ -39,21 +43,24 @@ function render() {
   const main = $('#main');
   const same = main.dataset.route === route;
   const y = same ? window.scrollY : 0;
-  const focusId = document.activeElement?.id;
+  const focusId = document.activeElement?.id, refocus = same && main.contains(document.activeElement) ? focusMark() : null;
   try { main.innerHTML = VIEWS[route](); }
   catch (e) { console.error(e); noteError(e); main.innerHTML = `<section class="card"><h2>${T('Something went wrong')}</h2><p class="mute">${T('Your data is still saved.')}</p><p class="mute small">${String(e.message).replace(/[<&]/g, '')}</p><div class="row wrap"><a class="btn" href="#home">${T('Home')}</a><button class="btn ghost" data-a="report">${T('Report a problem')}</button></div></section>`; }
   main.dataset.route = route;
   document.body.dataset.route = route;
+  document.title = `${T(TITLE[route])} · AI Gym Planner`;
   renderNav(); renderRest(); themeColor();
   window.__booted = true;
   window.scrollTo(0, y);
   if (focusId && same) { const el = document.getElementById(focusId); if (el && el.tagName === 'INPUT' && el.type === 'search') { el.focus(); const v = el.value; el.value = ''; el.value = v; } }
+  refocus?.(); if (!same && booted) main.focus({ preventScroll: true }); booted = true; // so a screen reader starts at the new screen
   if (route === 'coach' && !same) scrollEnd();
 }
 function renderNav() {
   const tab = TAB_OF[route];
   const a = S().active;
-  $('#nav').innerHTML = NAV.map(([k, l, d]) => `<a href="#${k === 'workout' && a ? 'active' : k}" class="${tab === k ? 'on' : ''}" aria-label="${T(l)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg><span>${T(l)}</span>${k === 'workout' && a ? '<i class="live"></i>' : ''}</a>`).join('');
+  $('#nav').setAttribute('aria-label', T('Main menu'));
+  $('#nav').innerHTML = NAV.map(([k, l, d]) => `<a href="#${k === 'workout' && a ? 'active' : k}" class="${tab === k ? 'on' : ''}"${tab === k ? ' aria-current="page"' : ''} aria-label="${T(l)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg><span>${T(l)}</span>${k === 'workout' && a ? '<i class="live"></i>' : ''}</a>`).join('');
 }
 
 // The phone's own bar at the top takes the colour of the screen.

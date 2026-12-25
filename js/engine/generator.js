@@ -459,9 +459,7 @@ function cardioPlan(o) {
 
 // ---- "Just plan my workout" -------------------------------------------------------
 const CAT_GROUPS = { legs: ['legs', 'calves'], push: ['chest', 'shoulders', 'arms'], pull: ['back', 'arms'], upper: ['chest', 'back', 'shoulders', 'arms'], shoulders_arms: ['shoulders', 'arms'] };
-const GROUP_ID = { chest: 'dada', back: 'punggung', shoulders: 'bahu', arms: 'lengan', legs: 'kaki', core: 'core', calves: 'betis' };
-export function justPlan({ profile, history = [], custom = [], recoveryInputs, now = Date.now(), weekPlan, lang = 'en' }) {
-  const id = lang === 'id';
+export function justPlan({ profile, history = [], custom = [], recoveryInputs, now = Date.now(), weekPlan }) {
   const day = localDate(new Date(now));
   const today = weekPlan?.sessions?.find(s => s.date === day && s.status === 'planned');
   if (weekPlan?.split === 'programme') {
@@ -469,17 +467,17 @@ export function justPlan({ profile, history = [], custom = [], recoveryInputs, n
     const key = s?.prog || nextProgrammeDay(history), d = PROGRAMME.days[key];
     const doneToday = weekPlan.sessions.some(x => x.date === day && x.status === 'done');
     return { muscles: CATEGORIES[d.category].muscles, name: d.name, category: d.category, prog: key, rest: !today,
-      why: today ? (id ? 'Sesi hari ini dari program Upper/Lower kamu.' : "Today's session from your Upper/Lower programme.")
-        : doneToday ? (id ? 'Latihan hari ini sudah selesai. Ini sesi berikutnya di programmu.' : "Today's session is done. This one is next in your programme.")
-        : (id ? 'Hari ini jadwal istirahat. Kalau tetap mau latihan, ini sesi berikutnya.' : "Today is a rest day in your programme. If you still want to train, this session is next.") };
+      why: today ? "Today's session from your Upper/Lower programme."
+        : doneToday ? "Today's session is done. This one is next in your programme."
+        : "Today is a rest day in your programme. If you still want to train, this session is next." };
   }
-  if (today) return { muscles: CATEGORIES[today.category]?.muscles || today.muscles, name: CATEGORIES[today.category]?.name || 'Planned workout', category: today.category, why: id ? `Sesi hari ini dari jadwal mingguan kamu: ${CATEGORIES[today.category]?.name}.` : `Today's session from your weekly plan: ${CATEGORIES[today.category]?.name}.` };
+  if (today) return { muscles: CATEGORIES[today.category]?.muscles || today.muscles, name: CATEGORIES[today.category]?.name || 'Planned workout', category: today.category, why: `Today's session from your weekly plan: ${CATEGORIES[today.category]?.name}.` };
   const rec = recoveryMap(history, { custom, inputs: recoveryInputs, now });
   const ready = suggestMuscles(rec);
   const noLegs = legsOut(profile), noArms = armsOut(profile);
   const has = g => ready.includes(g) && !(g === 'legs' ? noLegs : noArms); // skip groups that a limitation rules out
   const last = history.filter(h => h.endedAt).sort((a, b) => b.endedAt - a.endedAt)[0];
-  if (!history.length && !noLegs && !noArms) return { muscles: CATEGORIES.full.muscles, name: 'Full Body', category: 'full', why: id ? 'Belum ada riwayat latihan, jadi sesi seluruh tubuh yang seimbang adalah awal terbaik.' : 'No history yet, so a balanced full-body session is the best start.' };
+  if (!history.length && !noLegs && !noArms) return { muscles: CATEGORIES.full.muscles, name: 'Full Body', category: 'full', why: 'No history yet, so a balanced full-body session is the best start.' };
   let cat;
   if (noArms && !noLegs && has('legs')) cat = 'legs';
   else if (has('legs') && (!last || !['legs', 'lower', 'full'].includes(last.category))) cat = 'legs';
@@ -489,9 +487,9 @@ export function justPlan({ profile, history = [], custom = [], recoveryInputs, n
   else if (has('arms') || has('shoulders')) cat = 'shoulders_arms';
   else cat = noLegs && !noArms ? 'upper' : 'cardio';
   // Only name what this workout trains, and only claim what the history shows.
-  const names = ready.filter(g => has(g) && CAT_GROUPS[cat]?.includes(g)).map(g => id ? GROUP_ID[g] || g : g).join(', ');
+  const names = ready.filter(g => has(g) && CAT_GROUPS[cat]?.includes(g)).join(', ');
   const fresh = last && last.category !== cat;
-  return { muscles: CATEGORIES[cat].muscles, name: CATEGORIES[cat].name, category: cat, why: cat === 'cardio' ? (id ? 'Sebagian besar otot masih terlihat lelah, jadi disarankan kardio ringan dan pemulihan.' : 'Most muscle groups still look fatigued, so light cardio and recovery is suggested.') : (id ? `Berdasarkan estimasi pemulihan, ${names || 'otot-otot ini'} terlihat siap${fresh ? ' dan bukan fokus sesi terakhirmu' : ''}.` : `Based on recovery estimates, ${names || 'these muscles'} look ready${fresh ? ", and this wasn't your last session" : ''}.`) };
+  return { muscles: CATEGORIES[cat].muscles, name: CATEGORIES[cat].name, category: cat, why: cat === 'cardio' ? 'Most muscle groups still look fatigued, so light cardio and recovery is suggested.' : `Based on recovery estimates, ${names || 'these muscles'} look ready${fresh ? ", and this wasn't your last session" : ''}.` };
 }
 
 // ---- substitutions ------------------------------------------------------------------

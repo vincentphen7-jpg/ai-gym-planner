@@ -1,6 +1,6 @@
 // Every way to start a workout goes through begin(). A running workout is never replaced without the person choosing it.
 import * as wf from '../workflow.js';
-import { T } from '../i18n.js';
+import { T, TN } from '../i18n.js';
 import { S, on, esc, modal, closeModal, toast } from './common.js';
 import { fmtDur } from '../engine/util.js';
 import { go } from '../app.js';
@@ -23,7 +23,7 @@ function launch(make) {
 }
 function ask() {
   const a = S().active, n = wf.doneCount(a);
-  modal(`<h2>${T('You already have an active workout.')}</h2><p class="mute">${esc(T(a.name))} · ${fmtDur(wf.elapsedMs(a) / 1000)} · ${T('Sets done: {0}', n)}</p>
+  modal(`<h2>${T('You already have an active workout.')}</h2><p class="mute">${esc(TN(a.name))} · ${fmtDur(wf.elapsedMs(a) / 1000)} · ${T('Sets done: {0}', n)}</p>
     <div class="stack-list choices"><button class="btn full" data-a="startResume">${T('Resume current workout')}</button>
     <button class="btn full ghost" data-a="startFinish" ${n ? '' : 'disabled'}>${T('Finish and save current workout')}</button>
     ${n ? '' : `<p class="mute small">${T('Nothing to save yet: no set is done.')}</p>`}

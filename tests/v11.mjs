@@ -13,7 +13,7 @@ const tick = ms => p.clock.runFor(ms);
 const click = async s => { await p.locator(s).first().click(); await tick(100); };
 const hash = async h => { await p.evaluate(h => { location.hash = h; }, h); await p.waitForTimeout(60); await tick(100); };
 const shot = async n => { if (SHOTS) { await tick(4000); await p.waitForTimeout(350); await p.screenshot({ path: `${SHOTS}/${n}.png` }); } };
-const test = async (n, f) => { try { await f(); } catch (e) { ok(n, false, 'threw: ' + e.message.split('\n')[0]); await p.evaluate(() => document.querySelector('.modal')?.remove()); } };
+const test = async (n, f) => { try { await f(); } catch (e) { ok(n, false, 'threw: ' + e.message.split('\n')[0]); await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); } };
 
 // Data saved by version 1.0 must survive the update.
 const old = JSON.parse(fs.readFileSync(new globalThis.URL('fixtures/v1.0-state.json', import.meta.url)));

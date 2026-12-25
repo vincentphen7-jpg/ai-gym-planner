@@ -12,7 +12,7 @@ if (typeof window !== 'undefined') { window.addEventListener('error', e => { if 
 // Technical details only: no name, weight, limitations, notes or workouts.
 export function details() {
   const h = store.getHealth(), s = S();
-  return [`App ${VERSION}`, `Browser: ${navigator.userAgent}`, `Screen: ${innerWidth} × ${innerHeight}, ${matchMedia('(display-mode: standalone)').matches ? 'installed' : 'in the browser'}`, `Settings: ${s.settings.lang}, ${s.settings.units}, ${s.settings.theme}`, `Saving: ${h.failing ? 'failing' : 'ok'}${h.error ? ` (${h.error})` : ''}`, `Page: ${location.hash || '#home'}`, ...errors.map(e => `Error: ${e}`)].join('\n');
+  return [`${T('App')}: ${VERSION}`, `${T('Browser')}: ${navigator.userAgent}`, `${T('Screen')}: ${innerWidth} × ${innerHeight}, ${T(matchMedia('(display-mode: standalone)').matches ? 'installed' : 'in the browser')}`, `${T('Settings')}: ${s.settings.lang}, ${s.settings.units}, ${s.settings.theme}`, `${T('Saving')}: ${T(h.failing ? 'failing' : 'working')}${h.error ? ` (${h.error})` : ''}`, `${T('Page')}: ${location.hash || '#home'}`, ...errors.map(e => `${T('Error')}: ${e}`)].join('\n');
 }
 export const reportText = (what, tech) => `${what.trim() || '-'}${tech ? `\n\n---\n${tech}` : ''}`;
 const now = () => reportText($('#repWhat').value, $('#repTech').checked ? $('#repDetails').textContent : '');
@@ -27,4 +27,4 @@ export function openReport() {
 on('report', openReport);
 on('repCopy', async () => { try { await navigator.clipboard.writeText(now()); toast(T('Copied')); } catch { modal(`<h2>${T('Copy the text')}</h2><textarea class="dump" readonly>${esc(now())}</textarea>`); } });
 on('repShare', async () => { try { await navigator.share({ title: 'AI Gym Planner', text: now() }); closeModal(); } catch (e) { if (e?.name !== 'AbortError') toast(T('Sharing did not work. Copy the text instead.')); } });
-on('repGit', () => { const what = $('#repWhat').value.trim(); window.open(`${REPO}?title=${encodeURIComponent((what.split('\n')[0] || 'Problem').slice(0, 80))}&body=${encodeURIComponent(now().slice(0, 5000))}`, '_blank', 'noopener'); });
+on('repGit', () => { const what = $('#repWhat').value.trim(); window.open(`${REPO}?title=${encodeURIComponent((what.split('\n')[0] || T('Problem')).slice(0, 80))}&body=${encodeURIComponent(now().slice(0, 5000))}`, '_blank', 'noopener'); });

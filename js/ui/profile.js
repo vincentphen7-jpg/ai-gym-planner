@@ -1,6 +1,6 @@
 import * as store from '../store.js';
-import { T, ML, EQUIP_LABEL, setLang } from '../i18n.js';
-import { esc, S, on, ex, modal, closeModal, toast, chips, downloadText, dateLabel, removed, units, $ } from './common.js';
+import { T, TN, ML, EL, setLang } from '../i18n.js';
+import { esc, S, on, ex, gymName, modal, closeModal, toast, chips, downloadText, dateLabel, removed, units, $ } from './common.js';
 import { EQUIPMENT, MUSCLES, allExercises } from '../data/exercises.js';
 import { deepClone, uid, localDate, toDisplay, fromDisplay } from '../engine/util.js';
 import { LIMITS, PARTS, levelOf, ruledOutBy, limitedIds } from '../engine/limits.js';
@@ -23,7 +23,7 @@ let editGym = null;
 export function renderProfile() {
   const s = S(), p = s.profile, st = s.settings, u = units();
   const ri = s.recoveryInputs; const fresh = ri.date && Date.now() - ri.date < CHECKIN_MS;
-  return `<header class="top"><h1>${T('Profile')}</h1></header>
+  return `<header class="top"><h1>${T('Profile')}</h1><div class="langs" role="group" aria-label="${T('Language')}">${[['id', 'Indonesia'], ['en', 'English']].map(([v, l]) => `<button class="chip${st.lang === v ? ' on' : ''}" data-a="lang" data-v="${v}" lang="${v}" aria-pressed="${st.lang === v}">${l}</button>`).join('')}</div></header>
   ${updateReady() ? `<section class="card backup"><b>${T('A new version is ready')}</b><p class="mute small">${T(s.active ? 'Finish your workout first. The update waits.' : 'It takes a few seconds. Your data stays as it is.')}</p>${s.active ? '' : `<div class="row"><button class="btn small" data-a="reloadApp">${T('Update')}</button></div>`}</section>` : ''}
   <section class="card"><h3>${T('Fitness profile')}</h3><form class="form grid2" data-s="noop">
     <label>${T('Name')}<input value="${esc(p.name)}" data-c="pf" data-k="name"></label>
@@ -51,7 +51,7 @@ export function renderProfile() {
     <p class="mute small">${T('Estimates only, not medical measurements.')} ${T('Check-ins expire after 36 hours.')}</p></section>
 
   <section class="card"><div class="hd"><h3>${T('My gyms')}</h3><button class="btn small" data-a="gymAdd">+ ${T('Add gym')}</button></div>
-    <div class="stack-list">${s.gyms.map(g => `<div class="gymrow${g.id === p.activeGymId ? ' on' : ''}"><button class="rowlink" data-a="gymEdit" data-id="${g.id}"><div><b>${esc(g.name)}${g.id === p.activeGymId ? ' ✓' : ''}</b><p class="mute small">${T('{0} items', g.equipment.length + g.custom.length)}</p></div><span>›</span></button></div>`).join('')}</div>
+    <div class="stack-list">${s.gyms.map(g => `<div class="gymrow${g.id === p.activeGymId ? ' on' : ''}"><button class="rowlink" data-a="gymEdit" data-id="${g.id}"><div><b>${esc(TN(g.name))}${g.id === p.activeGymId ? ' ✓' : ''}</b><p class="mute small">${T('{0} items', g.equipment.length + g.custom.length)}</p></div><span>›</span></button></div>`).join('')}</div>
     ${editGym ? gymEditor(s.gyms.find(g => g.id === editGym)) : ''}</section>
 
   <section class="card"><h3>${T('Settings')}</h3><div class="form grid2">
@@ -65,11 +65,11 @@ export function renderProfile() {
     <label class="switch"><input type="checkbox" data-c="setB" data-k="vibrate" ${st.vibrate ? 'checked' : ''}> ${T('Vibration')}</label>
     <label class="switch"><input type="checkbox" data-c="setB" data-k="autoRest" ${st.autoRest ? 'checked' : ''}> ${T('Auto-start rest timer')}</label>
     ${canNotify() ? `<label class="switch"><input type="checkbox" data-c="setNotify" ${st.restNotify && Notification.permission === 'granted' ? 'checked' : ''}> ${T('Tell me when the rest is over')}</label><p class="mute small">${T('Only when the app is not on screen. Phones often pause apps in the background, iPhones most of all, so it can come late or not at all. The time left is always right when you come back.')}</p>` : ''}
-    ${Object.keys(p.restFor).length ? `<p class="lbl">${T('Own rest times')}</p><div class="chips">${Object.entries(p.restFor).map(([id, v]) => `<button class="chip on" data-a="restForget" data-id="${esc(id)}">${esc(ex(id)?.name || id)} ${v} s ×</button>`).join('')}</div>` : ''}
+    ${Object.keys(p.restFor).length ? `<p class="lbl">${T('Own rest times')}</p><div class="chips">${Object.entries(p.restFor).map(([id, v]) => `<button class="chip on" data-a="restForget" data-id="${esc(id)}">${esc(ex(id)?.name || id)} ${v} ${T('sec')} ×</button>`).join('')}</div>` : ''}
   </section>
 
   <section class="card"><h3>${T('Wearables')}</h3>
-    <ul class="list">${WEARABLES.map(w => `<li><b>${esc(w.name)}</b><span class="mute small">${esc(T(w.status))}</span></li>`).join('')}</ul>
+    <ul class="list">${WEARABLES.map(w => `<li><b>${esc(T(w.name))}</b><span class="mute small">${esc(T(w.status))}</span></li>`).join('')}</ul>
     <p class="mute small">${T("A web app can't read Apple Health, Health Connect, WHOOP, Fitbit or Garmin directly. You can type in your average heart rate or wearable calories when you finish a workout. Wearable calories replace the app estimate, so nothing is counted twice.")}</p></section>
 
   <section class="card"><h3>${T('Data & backup')}</h3>
@@ -114,8 +114,8 @@ function limitsCard(p, custom) {
 
 function gymEditor(g) {
   if (!g) return '';
-  return `<div class="gymedit"><input class="title-in" value="${esc(g.name)}" data-c="gymName" data-id="${g.id}" aria-label="${T('Name')}">
-    <div class="eqgrid">${EQUIPMENT.map(e => `<label class="switch"><input type="checkbox" data-c="gymEq" data-id="${g.id}" data-e="${e}" ${g.equipment.includes(e) || e === 'bodyweight' ? 'checked' : ''} ${e === 'bodyweight' ? 'disabled' : ''}> ${esc(EQUIP_LABEL[e])}</label>`).join('')}</div>
+  return `<div class="gymedit"><input class="title-in" value="${esc(TN(g.name))}" data-c="gymName" data-id="${g.id}" aria-label="${T('Name')}">
+    <div class="eqgrid">${EQUIPMENT.map(e => `<label class="switch"><input type="checkbox" data-c="gymEq" data-id="${g.id}" data-e="${e}" ${g.equipment.includes(e) || e === 'bodyweight' ? 'checked' : ''} ${e === 'bodyweight' ? 'disabled' : ''}> ${esc(EL(e))}</label>`).join('')}</div>
     <p class="lbl">${T('Custom equipment')}</p><div class="chips">${g.custom.map(c => `<button class="chip on" data-a="gymCustomDel" data-id="${g.id}" data-c="${c.id}">${esc(c.name)} ×</button>`).join('')}</div>
     <form class="row" data-s="gymCustomAdd" data-id="${g.id}"><input name="n" placeholder="${T('e.g. Hip thrust machine')}" required><button class="btn small">+</button></form>
     <p class="mute small">${T('Custom equipment can be used when you create custom exercises.')}</p>
@@ -137,6 +137,7 @@ on('undislike', el => { store.update(st => { st.profile.disliked = st.profile.di
 on('ri', el => { const k = el.dataset.k, v = el.value === '' ? null : Math.max(k === 'sleepHours' ? 0 : 1, Math.min(k === 'sleepHours' ? 24 : 5, +el.value)); if (v != null) el.value = v; store.update(st => { const r = st.recoveryInputs; if (!r.date || Date.now() - r.date > CHECKIN_MS) Object.assign(r, { soreness: {}, sleepHours: null, energy: null, sore: null, fatigue: null }); r[k] = v; r.date = Date.now(); }, { silent: true }); });
 on('riSore', el => { const m = el.dataset.v; store.update(st => { const r = st.recoveryInputs; if (!r.date || Date.now() - r.date > CHECKIN_MS) r.soreness = {}; r.soreness[m] = r.soreness[m] ? 0 : 2; r.date = Date.now(); }); go(); });
 on('set', el => { const k = el.dataset.k; store.update(st => { st.settings[k] = el.value; if (k === 'units') st.active?.exercises.forEach(i => i.sets.forEach(s => { delete s.typed?.w; })); }); if (k === 'lang') setLang(el.value); if (k === 'theme') applyTheme(); go(); });
+on('lang', el => { store.update(st => { st.settings.lang = el.dataset.v; }); setLang(el.dataset.v); go(); toast(T('The app is now in English')); });
 on('setB', el => { store.update(st => { st.settings[el.dataset.k] = el.checked; }, { silent: true }); });
 on('setNotify', async el => {
   const want = el.checked, r = want ? await askNotify() : '';
@@ -144,12 +145,12 @@ on('setNotify', async el => {
   if (want && r !== 'granted') { el.checked = false; toast(T(r === 'unsupported' ? 'This browser cannot do that' : 'Your phone does not allow it. You can change that in its settings.')); }
 });
 on('restForget', el => { store.update(st => { delete st.profile.restFor[el.dataset.id]; }); go(); });
-on('gymCopy', el => { const id = uid('gym'); store.update(st => { const i = st.gyms.findIndex(g => g.id === el.dataset.id), g = deepClone(st.gyms[i]); st.gyms.splice(i + 1, 0, { ...g, id, name: T('{0} (copy)', g.name).slice(0, 40) }); }); editGym = id; toast(T('Duplicate') + ' ✓'); go(); });
+on('gymCopy', el => { const id = uid('gym'); store.update(st => { const i = st.gyms.findIndex(g => g.id === el.dataset.id), g = deepClone(st.gyms[i]); st.gyms.splice(i + 1, 0, { ...g, id, name: `${g.name} (copy)`.slice(0, 40) }); }); editGym = id; toast(T('Duplicate') + ' ✓'); go(); });
 on('setInc', el => { const v = +el.value, k = el.dataset.k; store.update(st => { if (v > 0) st.profile.increments[k] = Math.round(fromDisplay(Math.min(50, v), units()) * 100) / 100; else delete st.profile.increments[k]; }, { silent: true }); });
 on('gymAdd', () => { const id = uid('gym'); store.update(st => { st.gyms.push({ id, name: 'New Gym', equipment: ['bodyweight', 'dumbbells'], custom: [] }); }); editGym = id; go(); });
 on('gymEdit', el => { editGym = editGym === el.dataset.id ? null : el.dataset.id; go(); });
 on('gymDone', () => { editGym = null; go(); });
-on('gymUse', el => { store.update(st => { st.profile.activeGymId = el.dataset.id; }); toast(store.activeGym().name); go(); });
+on('gymUse', el => { store.update(st => { st.profile.activeGymId = el.dataset.id; }); toast(gymName()); go(); });
 on('gymName', el => { store.update(st => { st.gyms.find(g => g.id === el.dataset.id).name = el.value.trim().slice(0, 40) || 'Gym'; }); });
 on('gymEq', el => { store.update(st => { const g = st.gyms.find(x => x.id === el.dataset.id); const e = el.dataset.e; g.equipment = el.checked ? [...new Set([...g.equipment, e])] : g.equipment.filter(x => x !== e); }, { silent: true }); });
 on('gymCustomAdd', f => { const n = new FormData(f).get('n').trim(); if (!n) return; store.update(st => { st.gyms.find(g => g.id === f.dataset.id).custom.push({ id: 'cq_' + n.toLowerCase().replace(/[^a-z0-9]+/g, '_'), name: n }); }); go(); });
@@ -157,7 +158,7 @@ on('gymCustomDel', el => { store.update(st => { const g = st.gyms.find(x => x.id
 on('gymDel', el => {
   const id = el.dataset.id, g = S().gyms.find(x => x.id === id), was = S().profile.activeGymId; if (!g || S().gyms.length < 2) return; const i = S().gyms.indexOf(g);
   store.update(st => { st.gyms = st.gyms.filter(x => x.id !== id); if (was === id) st.profile.activeGymId = st.gyms[0].id; }); editGym = null; go();
-  removed(T('{0} deleted', g.name), () => store.update(st => { st.gyms.splice(i, 0, g); st.profile.activeGymId = was; }));
+  removed(T('{0} deleted', TN(g.name)), () => store.update(st => { st.gyms.splice(i, 0, g); st.profile.activeGymId = was; }));
 });
 on('expJson', async () => {
   const name = `gym-backup-${localDate()}.json`, text = store.exportJSON();
@@ -199,4 +200,4 @@ on('impFile', async el => { const f = el.files?.[0]; if (!f) return; const text 
 on('impPaste', () => modal(`<h2>${T('Import backup')}</h2><form data-s="impText" class="form"><textarea name="t" rows="8" placeholder="${T('Paste JSON backup')}"></textarea><button class="btn full">${T('Import backup')}</button></form>`));
 on('impText', f => askImport(new FormData(f).get('t')));
 on('resetAsk', () => modal(`<h2>${T('Reset all data')}?</h2><p class="mute">${T('History, templates, gyms and settings will be erased from this device. Export a backup first if you want to keep them.')}</p><div class="row"><button class="btn danger" data-a="resetGo">${T('Delete')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>`));
-on('resetGo', async () => { closeModal(); await store.reset();  setLang('en'); applyTheme(); go('home'); });
+on('resetGo', async () => { closeModal(); await store.reset(); applyTheme(); go('home'); });

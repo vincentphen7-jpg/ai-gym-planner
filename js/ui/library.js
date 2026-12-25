@@ -1,7 +1,7 @@
 import * as store from '../store.js';
-import { T, ML, EQUIP_LABEL } from '../i18n.js';
-import { esc, S, on, ex, modal, closeModal, toast, removed, $, chips } from './common.js';
-import { allExercises, canDo, details, MUSCLES, EQUIPMENT, PATTERNS, getExercise } from '../data/exercises.js';
+import { T, ML, EL } from '../i18n.js';
+import { esc, S, on, ex, howTo, patternName, plain, plainLine, modal, closeModal, toast, removed, $ } from './common.js';
+import { allExercises, canDo, MUSCLES, EQUIPMENT, PATTERNS } from '../data/exercises.js';
 import { gymEquipSet, alternatives, buildItem, limitedIds } from '../engine/generator.js';
 import { exerciseRecords } from '../engine/progression.js';
 import { exerciseDiagram } from './bodymap.js';
@@ -20,7 +20,7 @@ export function renderLibrary() {
     <input type="search" id="libQ" aria-label="${T('Search exercises')}" placeholder="${T('Search exercises')}" value="${esc(f.q)}" data-i="libSearch" autocomplete="off">
     <div class="row wrap filters">
       <select data-c="libMuscle" aria-label="${T('Muscles')}"><option value="">${T('All muscles')}</option>${MUSCLES.concat(['adductors', 'cardio']).map(m => `<option value="${m}" ${f.muscle === m ? 'selected' : ''}>${ML(m)}</option>`).join('')}</select>
-      <select data-c="libEquip" aria-label="${T('Equipment')}"><option value="">${T('All equipment')}</option>${EQUIPMENT.map(e => `<option value="${e}" ${f.equip === e ? 'selected' : ''}>${esc(EQUIP_LABEL[e] || e)}</option>`).join('')}</select>
+      <select data-c="libEquip" aria-label="${T('Equipment')}"><option value="">${T('All equipment')}</option>${EQUIPMENT.map(e => `<option value="${e}" ${f.equip === e ? 'selected' : ''}>${esc(EL(e))}</option>`).join('')}</select>
       <label class="switch"><input type="checkbox" data-c="libAvail" ${f.avail ? 'checked' : ''}> ${T('Available at my gym')}</label>
     </div>
     <p class="mute small" id="libCount"></p>
@@ -31,7 +31,7 @@ export function renderLibrary() {
 function filtered() {
   const s = S(); const eq = gymEquipSet(store.activeGym()); const q = f.q.toLowerCase().trim();
   return allExercises(s.customExercises).filter(e =>
-    (!q || e.name.toLowerCase().includes(q) || e.primary.concat(e.secondary).some(m => ML(m).toLowerCase().includes(q) || m.includes(q))) &&
+    (!q || e.name.toLowerCase().includes(q) || plain(e).toLowerCase().includes(q) || e.primary.concat(e.secondary).some(m => ML(m).toLowerCase().includes(q) || m.includes(q))) &&
     (!f.muscle || e.primary.includes(f.muscle) || e.secondary.includes(f.muscle)) &&
     (!f.equip || e.equip.some(g => g.includes(f.equip))) &&
     (!f.avail || canDo(e, eq)));
@@ -39,7 +39,7 @@ function filtered() {
 function libResults() {
   const list = filtered(); const s = S();
   setTimeout(() => { const c = $('#libCount'); if (c) c.textContent = `${list.length} ${T('Exercises').toLowerCase()}`; });
-  return list.slice(0, 120).map(e => `<button class="rowlink" data-a="info" data-id="${e.id}">${thumb(e.id)}<div><b>${esc(e.name)}${s.profile.preferred.includes(e.id) ? ' ★' : ''}${s.profile.disliked.includes(e.id) ? ' ⊘' : ''}</b><p class="mute small">${e.primary.map(ML).join(', ')} · ${esc(e.equip.map(g => g.map(x => EQUIP_LABEL[x] || x).join('/')).join(' + '))}</p></div><span class="diff d${e.diff}" role="img" aria-label="${[T('Beginner'), T('Intermediate'), T('Advanced')][e.diff - 1]}">${'●'.repeat(e.diff)}</span></button>`).join('') + (list.length > 120 ? `<p class="mute small">${T('Showing {0} of {1}. Refine your search.', 120, list.length)}</p>` : '');
+  return list.slice(0, 120).map(e => `<button class="rowlink" data-a="info" data-id="${e.id}">${thumb(e.id)}<div><b>${esc(e.name)}${s.profile.preferred.includes(e.id) ? ' ★' : ''}${s.profile.disliked.includes(e.id) ? ' ⊘' : ''}</b>${plainLine(e)}<p class="mute small">${e.primary.map(ML).join(', ')} · ${esc(e.equip.map(g => g.map(EL).join('/')).join(' + '))}</p></div><span class="diff d${e.diff}" role="img" aria-label="${[T('Beginner'), T('Intermediate'), T('Advanced')][e.diff - 1]}">${'●'.repeat(e.diff)}</span></button>`).join('') + (list.length > 120 ? `<p class="mute small">${T('Showing {0} of {1}. Refine your search.', 120, list.length)}</p>` : '');
 }
 on('libSearch', el => { f.q = el.value; $('#libList').innerHTML = libResults(); });
 on('libMuscle', el => { f.muscle = el.value; $('#libList').innerHTML = libResults(); });
@@ -48,16 +48,16 @@ on('libAvail', el => { f.avail = el.checked; $('#libList').innerHTML = libResult
 
 export function openExercise(id) {
   const e = ex(id); if (!e) return;
-  const s = S(); const d = details(e);
+  const s = S(); const d = howTo(e);
   const alts = alternatives(id, 'preference', { ...wf.ctx() }, 5);
   const rec = exerciseRecords(id, s.history, s.customExercises, s.profile.weight);
   const diffL = [T('Beginner'), T('Intermediate'), T('Advanced')][e.diff - 1];
-  modal(`<h2>${esc(e.name)}</h2>
+  modal(`<h2>${esc(e.name)}</h2>${plainLine(e)}
     <p class="mute small">${esc(d.patternLabel)} · ${e.mech === 'c' ? T('Compound') : T('Isolation')} · ${diffL}${e.uni ? ' · ' + T('One side at a time') : ''}</p>
     ${movement(e)}
     ${limitedIds(s.profile, s.customExercises).has(id) ? `<p class="note warnnote">⚠ ${T('Not advised with your limitation')}. ${T('The app never picks it for you.')}</p>` : ''}
     <label class="setup"><span>📌 ${T('Machine setup')}</span><input value="${esc(s.exNotes[id] || '')}" placeholder="${T('e.g. seat 4, handles 2')}" maxlength="120" data-c="exSetup" data-id="${id}"></label>
-    <dl class="facts"><dt>${T('Primary')}</dt><dd>${e.primary.map(ML).join(', ')}</dd><dt>${T('Secondary')}</dt><dd>${e.secondary.map(ML).join(', ') || '–'}</dd><dt>${T('Equipment')}</dt><dd>${esc(e.equip.map(g => g.map(x => EQUIP_LABEL[x] || x).join(` ${T('or')} `)).join(' + '))}</dd>
+    <dl class="facts"><dt>${T('Primary')}</dt><dd>${e.primary.map(ML).join(', ')}</dd><dt>${T('Secondary')}</dt><dd>${e.secondary.map(ML).join(', ') || '–'}</dd><dt>${T('Equipment')}</dt><dd>${esc(e.equip.map(g => g.map(EL).join(` ${T('or')} `)).join(' + '))}</dd>
     </dl>
     ${rec?.maxReps ? `<h3>${T('Your progress')}</h3>${progressCard(id)}<button class="btn small ghost" data-a="exHist" data-id="${id}">${T('Full history')}</button>` : ''}
     <h3>${T('Instructions')}</h3><ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
@@ -73,15 +73,16 @@ on('dislikeEx', el => { const id = el.dataset.id; store.update(st => { const p =
 on('addToPlan', el => { closeModal(); const mode = S().active ? 'active' : 'draft'; import('./workout.js').then(m => { m.openAdd(mode); setTimeout(() => document.querySelector(`[data-a="addPick"][data-id="${el.dataset.id}"]`)?.click(), 30); }); });
 on('delCustom', el => { const e = S().customExercises.find(x => x.id === el.dataset.id); if (!e) return; store.update(st => { st.customExercises = st.customExercises.filter(x => x.id !== e.id); }); closeModal(); go(); removed(T('{0} deleted', e.name), () => store.update(st => { st.customExercises.push(e); })); });
 
+const LOADS = [['db', 'Dumbbell (per hand)'], ['bb', 'Barbell (total)'], ['machine', 'Machine'], ['cable', 'Cable stack'], ['bw', 'Bodyweight'], ['wbw', 'Weighted bodyweight'], ['abw', 'Assisted bodyweight'], ['db1', 'Single weight (total)'], ['band', 'Band'], ['time', 'Timed hold'], ['cardio', 'Cardio (minutes)']];
 on('newEx', () => {
   modal(`<h2>${T('Create custom exercise')}</h2><form data-s="saveCustom" class="form">
     <label>${T('Name')}<input name="name" required maxlength="60"></label>
     <label>${T('Primary')}<select name="primary">${MUSCLES.filter(m => m !== 'shoulders').concat(['adductors', 'cardio']).map(m => `<option value="${m}">${ML(m)}</option>`).join('')}</select></label>
     <label>${T('Secondary')}<select name="secondary" multiple size="4">${MUSCLES.filter(m => m !== 'shoulders').map(m => `<option value="${m}">${ML(m)}</option>`).join('')}</select></label>
-    <label>${T('Equipment')}<select name="equip">${EQUIPMENT.map(e => `<option value="${e}">${esc(EQUIP_LABEL[e])}</option>`).join('')}${store.activeGym().custom.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label>
-    <label>${T('Movement')}<select name="pattern">${Object.entries(PATTERNS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></label>
+    <label>${T('Equipment')}<select name="equip">${EQUIPMENT.map(e => `<option value="${e}">${esc(EL(e))}</option>`).join('')}${store.activeGym().custom.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label>
+    <label>${T('Movement')}<select name="pattern">${Object.keys(PATTERNS).map(k => `<option value="${k}">${esc(patternName(k))}</option>`).join('')}</select></label>
     <label>${T('Type')}<select name="mech"><option value="c">${T('Compound')}</option><option value="i">${T('Isolation')}</option></select></label>
-    <label>${T('Load')}<select name="load"><option value="db">Dumbbell (per hand)</option><option value="bb">Barbell (total)</option><option value="machine">Machine</option><option value="cable">Cable stack</option><option value="bw">Bodyweight</option><option value="wbw">Weighted bodyweight</option><option value="abw">Assisted bodyweight</option><option value="db1">Single weight (total)</option><option value="band">Band</option><option value="time">Timed hold</option><option value="cardio">Cardio (minutes)</option></select></label>
+    <label>${T('Load')}<select name="load">${LOADS.map(([k, l]) => `<option value="${k}">${T(l)}</option>`).join('')}</select></label>
     <label>${T('Difficulty')}<select name="diff"><option value="1">${T('Beginner')}</option><option value="2">${T('Intermediate')}</option><option value="3">${T('Advanced')}</option></select></label>
     <label class="switch"><input type="checkbox" name="uni"> ${T('One side at a time')}</label>
     <label>${T('Instructions')} (${T('one step per line')})<textarea name="cues" rows="4"></textarea></label>

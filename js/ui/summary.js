@@ -1,7 +1,7 @@
 import * as store from '../store.js';
 import * as wf from '../workflow.js';
-import { T, ML } from '../i18n.js';
-import { esc, S, on, W, wNum, ex, modal, closeModal, toast, dateLabel, units } from './common.js';
+import { T, TN, ML, locale } from '../i18n.js';
+import { esc, S, on, W, wNum, ex, prText, modal, closeModal, toast, dateLabel, units } from './common.js';
 import { fmtDur, fmtW, uid, deepClone, fromDisplay } from '../engine/util.js';
 import { bodyMap } from './bodymap.js';
 import { STATUS_COLORS } from '../engine/recovery.js';
@@ -21,6 +21,11 @@ function calorieCard(c, h) {
     <p class="mute small">${T('Based on {0}.', T(SOURCE[c.source] || SOURCE.activity))} ${T('The range is a rule-of-thumb margin of about {0}%, not a measured or medical value.', Math.round(c.margin * 100))}</p>
     <h3>${T('Where the time went')}</h3><ul class="list">${row(T('Lifting'), t(m.active))}${row(T('Rest'), t(m.rest))}${row(T('Warm-up'), t(m.warmup), asked(m.planned?.warmup, m.warmupLogged))}${row(T('Cooldown'), t(m.cooldown), asked(m.planned?.cooldown, m.cooldownLogged))}${row(T('Setup and moving around'), t(m.transition))}${row(T('Total'), t(m.total), planned ? T('planned {0} min', Math.round(planned)) : '')}${m.paused > 0.01 ? row(T('Paused, not counted'), t(m.paused)) : ''}</ul></details></section>`;
 }
+// Sets this week, in one sentence for all muscles together. Early in the week or as a beginner a low number is normal.
+function volumeNote(list) {
+  const names = msg => list.filter(v => v.msg === msg).map(v => ML(v.m)).join(', '), low = names('below'), high = names('above');
+  return `${low ? `<li>${T('Under 8 sets so far this week: {0}. That is normal early in the week or when you start.', low)}</li>` : ''}${high ? `<li>${T('More than 20 sets this week: {0}. Hold there so they can recover.', high)}</li>` : ''}`;
+}
 const STATUS = { partial: 'Partly done', skipped: 'Skipped', replaced: 'Replaced' };
 export function renderSummary() {
   const h = current();
@@ -31,7 +36,7 @@ export function renderSummary() {
   const heat = m => sets[m] ? `color-mix(in srgb, var(--accent) ${Math.round(25 + 75 * sets[m] / maxS)}%, var(--m-base))` : 'var(--m-base)';
   const k = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   return `<section class="tile berry sum-hero">
-    <p>${T('Workout summary')}</p><h1>${esc(T(h.name))}</h1>
+    <p>${T('Workout summary')}</p><h1>${esc(TN(h.name))}</h1>
     <p class="mute">${esc(dateLabel(h.endedAt, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))} · ${(h.muscles || []).map(ML).join(', ')}</p>
     <div class="kpis k3">${k(fmtDur(dur), T('Duration'))}${k(fmtDur(c.minutes.active * 60), T('Active time'))}${k(fmtDur(c.minutes.rest * 60), T('Rest time'))}
     ${k('~' + Math.round(c.total), T('Calories (est.)'))}${k(W(st.totalVolume), T('Volume'))}${k(st.exercisesCompleted, T('Exercises'))}
@@ -39,30 +44,29 @@ export function renderSummary() {
     <p class="mute small">${T('Calories are estimates.')} ${T('Likely between {0} and {1} kcal.', Math.round(c.range[0]), Math.round(c.range[1]))}</p>
   </section>
   ${calorieCard(c, h)}
-  ${sm.prs.length ? `<section class="tile rose pr"><h3>🏆 ${T('Personal records')}</h3><ul class="list">${sm.prs.map(p => `<li><b>${esc(p.name)}</b><span>${p.type === 'reps' ? p.value + ' ' + T('reps') : p.type === 'e1rm' ? 'e1RM ' + W(p.value) : W(p.value)}</span></li>`).join('')}</ul></section>` : ''}
+  ${sm.prs.length ? `<section class="tile rose pr"><h3>🏆 ${T('Personal records')}</h3><ul class="list">${sm.prs.map(p => `<li><b>${esc(p.name)}</b><span>${prText(p)}</span></li>`).join('')}</ul></section>` : ''}
   <section class="card"><h3>${T('Muscles trained')}</h3>${bodyMap({ fill: heat, labels: [T('Front'), T('Back')] })}
-    <div class="chips">${Object.entries(sets).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([m, n]) => `<span class="chip on static">${ML(m)} ${Math.round(n * 10) / 10}</span>`).join('')}</div></section>
+    <div class="chips">${Object.entries(sets).filter(([, n]) => n >= 0.25).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([m, n]) => `<span class="chip on static">${ML(m)} ${Math.round(n * 10) / 10}</span>`).join('')}</div></section>
   <section class="card"><h3>${T('Performance analysis')}</h3>
     <ul class="dots">
       ${sm.improved.length ? `<li>${T('Improved vs last time')}: <b>${sm.improved.map(esc).join(', ')}</b>.</li>` : ''}
       ${sm.declined.length ? `<li>${T('Lower than last time')}: <b>${sm.declined.map(esc).join(', ')}</b>. ${T('Check sleep, food and recovery before pushing harder.')}</li>` : ''}
       ${!sm.improved.length && !sm.declined.length && !(sm.compare || []).some(c => c.prev) ? `<li>${T('This session sets your baseline. Next time the app compares against it.')}</li>` : ''}
       ${sm.compare.filter(x => x.delta != null).map(x => `<li>${esc(x.name)}: ${x.e1Delta != null ? `${T('est. 1RM')} ${pct(x.e1Delta)}, ` : ''}${T('volume {0} vs previous session.', pct(x.delta))}</li>`).join('')}
-      ${sm.volRecs.map(v => `<li>${ML(v.m)}: ${T('{0} sets this week.', v.n)} ${v.msg === 'below' ? T('Below the ~10–20 weekly sets often used for growth; add sets over the week if recovery allows.') : T('High weekly volume; consider holding steady to recover.')}</li>`).join('')}
-      <li>${T('Training volume split: free weights {0}, machines/cables {1}, bodyweight {2} (tracked separately, not treated as equivalent).', W(st.byClass.free), W(st.byClass.machine), W(st.byClass.bodyweight))}</li>
+      ${volumeNote(sm.volRecs.filter(v => sets[v.m]))}
     </ul>
     <h3>${T('Next session')}</h3>
     <ul class="list">${sm.next.map(n => `<li><b>${esc(n.name)}</b><span>${n.suggested ? `${W(n.weight)} → ${W(n.suggested)}?` : n.weight ? W(n.weight) : '–'}</span></li>`).join('')}</ul>
     <p class="mute small">${T("Weight increases are suggestions. You confirm them before they're used.")}</p>
-    <p class="note">${T('Suggested next workout')}: <b>${esc(T(sm.nextWorkout.name))}</b>. ${esc(T(sm.nextWorkout.why))}</p>
+    <p class="note">${T('Suggested next workout')}: <b>${esc(TN(sm.nextWorkout.name))}</b>. ${esc(T(sm.nextWorkout.why))}</p>
   </section>
   <section class="card"><h3>${T('Exercises')}</h3>
     ${h.exercises.map(it => { const e = ex(it.exId); const done = it.sets.filter(s => s.done); const pe = st.perExercise.find(p => p.uid === it.uid); const kc = c.perExercise.find(p => p.uid === it.uid);
-      return `<div class="exsum"><div class="hd"><b>${e && done.length ? `<button class="link" data-a="exHist" data-id="${esc(it.exId)}">${esc(e.name)}</button>` : esc(e?.name || it.name)}${STATUS[pe?.status] ? ` <i class="tag">${T(STATUS[pe.status])}${pe.status === 'replaced' ? ' → ' + esc(ex(it.replacedBy)?.name || '') : pe.status === 'partial' ? ` ${done.length}/${it.sets.length + (it.cut?.length || 0)}` : ''}</i>` : ''}</b><span class="mute small">${pe ? W(pe.volume) : ''}${kc ? ` · ~${Math.round(kc.kcal)} kcal` : ''}</span></div>
-      <p class="mute small">${done.map(s => `${s.type === 'warmup' ? 'W ' : ''}${s.weight !== '' && s.weight != null ? wNum(s.weight) + '×' : ''}${s.reps}${s.rpe ? ' @' + s.rpe : ''}`).join(' · ') || T('Skipped')}</p>${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}</div>`; }).join('')}
+      return `<div class="exsum"><div class="hd"><b>${e && done.length ? `<button class="link" data-a="exHist" data-id="${esc(it.exId)}">${esc(e.name)}</button>` : esc(e?.name || it.name)}${STATUS[pe?.status] ? ` <i class="tag">${T(STATUS[pe.status])}${pe.status === 'replaced' ? ' → ' + esc(ex(it.replacedBy)?.name || '') : pe.status === 'partial' ? ` ${done.length}/${it.sets.length + (it.cut?.length || 0)}` : ''}</i>` : ''}</b><span class="mute small">${pe ? W(pe.volume) : ''}${kc ? ` · ~${Math.round(kc.kcal)} ${T('kcal')}` : ''}</span></div>
+      <p class="mute small">${done.map(s => `${s.type === 'warmup' ? T('W') + ' ' : ''}${s.weight !== '' && s.weight != null ? wNum(s.weight) + '×' : ''}${s.reps}${s.rpe ? ' @' + s.rpe : ''}`).join(' · ') || T('Skipped')}</p>${it.notes ? `<p class="small">${esc(it.notes)}</p>` : ''}</div>`; }).join('')}
   </section>
   <section class="card"><h3>${T('Muscle recovery')}</h3>${bodyMap({ fill: m => STATUS_COLORS[sm.recovery[m].status], labels: [T('Front'), T('Back')] })}<p class="mute small">${T('Estimates only, not medical measurements.')}</p></section>
-  <div class="row wrap"><button class="btn" data-a="shareImg">${T('Save image')} / ${T('Share')}</button><button class="btn ghost" data-a="histEdit" data-id="${h.id}">${T('Edit')}</button><button class="btn ghost" data-a="histDup" data-id="${h.id}">${T('Duplicate')}</button><button class="btn ghost" data-a="histRepeat" data-id="${h.id}">${T('Repeat')}</button></div>
+  <div class="row wrap"><button class="btn" data-a="shareImg">${T('Save image')} / ${T('Share')}</button><button class="btn ghost" data-a="histEdit" data-id="${esc(h.id)}">${T('Edit')}</button><button class="btn ghost" data-a="histDup" data-id="${esc(h.id)}">${T('Duplicate')}</button><button class="btn ghost" data-a="histRepeat" data-id="${esc(h.id)}">${T('Repeat')}</button></div>
   <a class="btn ghost full" href="#home">${T('Back to home')}</a>`;
 }
 
@@ -74,10 +78,10 @@ function drawImage(h) {
   const font = (w, s) => `${w} ${s}px 'Figtree', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
   g.fillStyle = '#c4154c'; g.fillRect(0, 0, 1080, 1350);
   g.fillStyle = '#fff'; g.font = font(600, 34); g.fillText(T('Workout summary'), 72, 110);
-  g.fillStyle = '#fff'; g.font = font(800, 86); g.fillText(T(h.name).slice(0, 22), 72, 210);
-  g.fillStyle = '#ffe3ea'; g.font = font(500, 34); g.fillText(new Date(h.endedAt).toLocaleString(), 72, 265);
+  g.fillStyle = '#fff'; g.font = font(800, 86); g.fillText(TN(h.name).slice(0, 22), 72, 210);
+  g.fillStyle = '#ffe3ea'; g.font = font(500, 34); g.fillText(new Date(h.endedAt).toLocaleString(locale(), { dateStyle: 'long', timeStyle: 'short' }), 72, 265);
   const dur = wf.elapsedMs(h) / 1000;
-  const tiles = [[fmtDur(dur), 'Duration'], ['~' + Math.round(c.total) + ' kcal', 'Calories (est.)'], [fmtW(st.totalVolume, u, 0), 'Volume'], [String(st.workingSets), 'Working sets'], [String(st.totalReps), 'Total reps'], [String(sm.prs.length), 'PRs']];
+  const tiles = [[fmtDur(dur), 'Duration'], ['~' + Math.round(c.total) + ' ' + T('kcal'), 'Calories (est.)'], [fmtW(st.totalVolume, u, 0), 'Volume'], [String(st.workingSets), 'Working sets'], [String(st.totalReps), 'Total reps'], [String(sm.prs.length), 'PRs']];
   tiles.forEach(([v, l], i) => {
     const x = 72 + (i % 2) * 480, y = 330 + Math.floor(i / 2) * 170;
     const [bg, fg] = [['#ffd3de', '#4d0a20'], ['#bfe0ff', '#0a2f66'], ['#0f4fa8', '#fff'], ['#fff', '#4d0a20'], ['#bfe0ff', '#0a2f66'], ['#ffd3de', '#4d0a20']][i];
@@ -99,24 +103,24 @@ on('shareImg', async () => {
   try {
     const blob = await (await fetch(url)).blob(); // much faster than toBlob, which waits for the page to be idle
     const file = new File([blob], 'workout-summary.png', { type: 'image/png' });
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: h.name }); return; }
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: TN(h.name) }); return; }
   } catch {}
-  modal(`<h2>${T('Save image')}</h2><img class="shareimg" src="${url}" alt="Workout summary image"><p class="mute small">${T('Long-press (mobile) or right-click the image to save it.')}</p><a class="btn full" href="${url}" download="workout-summary.png">${T('Save image')}</a>`);
+  modal(`<h2>${T('Save image')}</h2><img class="shareimg" src="${url}" alt="${T('Workout summary')}: ${esc(TN(h.name))}"><p class="mute small">${T('Long-press (mobile) or right-click the image to save it.')}</p><a class="btn full" href="${url}" download="workout-summary.png">${T('Save image')}</a>`);
 });
 
 // ----- history actions -----
 const hist = id => S().history.find(h => h.id === id);
-on('histDup', el => { const h = deepClone(hist(el.dataset.id)); h.id = uid('ses'); h.name = h.name + ' (copy)'; store.update(st => { st.history.push(h); st.lastSummaryId = h.id; }); toast(T('Duplicate') + ' ✓'); go('summary'); });
+on('histDup', el => { const h = deepClone(hist(el.dataset.id)); h.id = uid('ses'); h.name = `${h.name} (copy)`; store.update(st => { st.history.push(h); st.lastSummaryId = h.id; }); toast(T('Duplicate') + ' ✓'); go('summary'); });
 on('histRepeat', el => { wf.setDraft(wf.repeatSession(hist(el.dataset.id))); go('plan'); });
-on('histDel', el => { const h = hist(el.dataset.id); if (!h) return; modal(`<h2>${T('Delete this workout?')}</h2><p>${esc(T(h.name))}, ${esc(dateLabel(h.endedAt))}. ${T('Records and progress are worked out again without it.')}</p><div class="row"><button class="btn danger" data-a="histDelGo" data-id="${h.id}">${T('Delete')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>`); });
+on('histDel', el => { const h = hist(el.dataset.id); if (!h) return; modal(`<h2>${T('Delete this workout?')}</h2><p>${esc(TN(h.name))}, ${esc(dateLabel(h.endedAt))}. ${T('Records and progress are worked out again without it.')}</p><div class="row"><button class="btn danger" data-a="histDelGo" data-id="${esc(h.id)}">${T('Delete')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>`); });
 on('histDelGo', el => { wf.deleteHistory(el.dataset.id); closeModal(); go('progress'); });
 on('histEdit', el => {
   const h = hist(el.dataset.id);
-  modal(`<h2>${T('Edit')}: ${esc(T(h.name))}</h2><form class="form" data-s="histSave" data-id="${h.id}">
-    <label>${T('Name')}<input name="name" value="${esc(h.name)}"></label>
-    ${h.exercises.map((it, i) => `<fieldset><legend>${esc(ex(it.exId)?.name || it.name)}</legend>${it.sets.map((s, k) => `<div class="row tight"><span class="sn">${k + 1}</span><input name="w-${i}-${k}" type="number" step="any" min="0" value="${wNum(s.weight)}" aria-label="weight" placeholder="${units()}"><input name="r-${i}-${k}" type="number" step="any" min="0" value="${esc(s.reps)}" aria-label="reps" placeholder="reps"><label class="switch"><input type="checkbox" name="d-${i}-${k}" ${s.done ? 'checked' : ''}>✓</label></div>`).join('')}</fieldset>`).join('')}
+  modal(`<h2>${T('Edit')}: ${esc(TN(h.name))}</h2><form class="form" data-s="histSave" data-id="${esc(h.id)}">
+    <label>${T('Name')}<input name="name" value="${esc(TN(h.name))}"></label>
+    ${h.exercises.map((it, i) => `<fieldset><legend>${esc(ex(it.exId)?.name || it.name)}</legend>${it.sets.map((s, k) => `<div class="row tight"><span class="sn">${k + 1}</span><input name="w-${i}-${k}" type="number" step="any" min="0" value="${wNum(s.weight)}" aria-label="${T('Weight')}, ${T('Set')} ${k + 1}" placeholder="${units()}"><input name="r-${i}-${k}" type="number" step="any" min="0" value="${esc(s.reps)}" aria-label="${T('Repetitions')}, ${T('Set')} ${k + 1}" placeholder="${T('reps')}"><label class="switch"><input type="checkbox" name="d-${i}-${k}" aria-label="${T('Set done')}, ${T('Set')} ${k + 1}" ${s.done ? 'checked' : ''}>✓</label></div>`).join('')}</fieldset>`).join('')}
     ${actualFields(h)}<details><summary>${T('Wearable data (optional)')}</summary>${wearFields(h.wearable || {})}</details>
-    <button class="btn full">${T('Save')}</button></form><button class="btn danger small" data-a="histDel" data-id="${h.id}">${T('Delete')}</button>`, { wide: true });
+    <button class="btn full">${T('Save')}</button></form><button class="btn danger small" data-a="histDel" data-id="${esc(h.id)}">${T('Delete')}</button>`, { wide: true });
 });
 on('histSave', f => {
   const fd = new FormData(f); const h = deepClone(hist(f.dataset.id));
