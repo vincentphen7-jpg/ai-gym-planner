@@ -17,7 +17,7 @@
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "shortcuts": [
-    { "name": "Quick workout", "url": "./index.html#workout" },
-    { "name": "Resume workout", "url": "./index.html#active" }
+    { "name": "Workout · Latihan", "url": "./index.html#workout" },
+    { "name": "Resume · Lanjutkan", "url": "./index.html#active" }
   ]
 }

@@ -9,7 +9,7 @@ const set = async fn => { await p.evaluate(fn); await p.evaluate(() => window.__
 await p.goto('http://localhost:8080/index.html'); await p.waitForTimeout(400); await p.click('[data-a=wSkip]'); await p.waitForTimeout(200);
 ok('Starts light, with the bundled font', await p.evaluate(() => document.documentElement.dataset.theme === 'light' && document.fonts.check('800 20px "Figtree"')));
 ok('New user: headline tiles explain themselves', /Shows up after your first workout/.test(await p.locator('.bento').innerText()));
-await hash('progress'); ok('Progress works without history', await p.locator('.tile.navy').count() === 1);
+await hash('progress'); ok('Progress works without history', await p.locator('.empty-state').count() === 1);
 
 // Upgrade: the old dark default becomes light once, and choosing dark again sticks.
 await set(() => { localStorage.setItem('gymplanner.v1', JSON.stringify({ ...window.__gym.store.get(), settings: { theme: 'dark', lang: 'en', units: 'kg' } })); window.__gym.store.load(); });
@@ -30,7 +30,7 @@ ok('Progress headline and bars', /Leg Press up 20 kg/.test(t) && await p.locator
 const hs = await p.locator('.lbars i').evaluateAll(l => l.map(x => x.offsetHeight)); ok('Bars start at zero', Math.abs(hs[0] / hs[4] - 40 / 60) < 0.02, hs);
 
 // One set with the big controls.
-await hash('home'); await p.click('[data-a=progOpen]'); await p.waitForTimeout(200); await p.click('[data-a=startDraft]'); await p.waitForTimeout(400);
+await hash('programme'); await p.locator('[data-a=progOpen]').first().click(); await p.waitForTimeout(200); await p.click('[data-a=startDraft]'); await p.waitForTimeout(400);
 const w = p.locator('.now input').nth(0), r = p.locator('.now input').nth(1), w0 = +await w.inputValue(), tgt = +await r.getAttribute('placeholder');
 await p.locator('.now [data-a=stepW]').nth(1).click(); await p.locator('.now [data-a=stepR]').nth(0).click();
 ok('Plus adds 2.5 kg, minus takes one rep', +await w.inputValue() === w0 + 2.5 && +await r.inputValue() === tgt - 1);
@@ -48,7 +48,7 @@ await p.click('.done-set'); await p.click('[data-a=finishGo]'); await p.waitForT
 await p.click('[data-a=shareImg]'); ok('Share image is made', await p.waitForSelector('.shareimg', { timeout: 5000 }).then(() => true, () => false)); if (process.env.SHOTS) await p.locator('.shareimg').screenshot({ path: process.env.SHOTS + '/share.png' }); await p.keyboard.press('Escape');
 
 // Text contrast on every screen and theme, and no sideways scroll.
-await p.evaluate(() => window.__gym.store.update(s => { s.lastSummaryId = null; })); await hash('home'); await p.click('[data-a=progOpen]'); await hash('home');
+await p.evaluate(() => window.__gym.store.update(s => { s.lastSummaryId = null; })); await hash('programme'); await p.locator('[data-a=progOpen]').first().click(); await hash('home');
 const low = () => p.evaluate(() => {
   const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   const rgb = (col, under) => { cv.fillStyle = `rgb(${under})`; cv.fillRect(0, 0, 1, 1); cv.fillStyle = col; cv.fillRect(0, 0, 1, 1); return [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3); };

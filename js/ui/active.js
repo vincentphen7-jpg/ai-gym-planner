@@ -1,15 +1,14 @@
 import * as store from '../store.js';
 import * as wf from '../workflow.js';
-import { T, ML } from '../i18n.js';
-import { esc, S, on, W, wNum, ex, modal, closeModal, toast, $, beep, haptic, unlockAudio, units } from './common.js';
+import { T, ML, locale } from '../i18n.js';
+import { esc, S, on, W, wNum, ex, howTo, plainLine, modal, closeModal, toast, $, beep, haptic, unlockAudio, units } from './common.js';
 import { fmtDur, fromDisplay, toDisplay } from '../engine/util.js';
 import { isOpen } from '../engine/work.js';
 import { progressCard, reasonText } from './exercise.js';
 import { exerciseDiagram } from './bodymap.js';
 import { thumb, movement } from './demo.js';
 import { canLoad } from './plates.js';
-import { details } from '../data/exercises.js';
-import { planList, openReplace, openAdd } from './workout.js';
+import { planList, isGuess } from './workout.js';
 import { go, themeColor } from '../app.js';
 import { SET_TYPES } from './workout.js';
 import { clearRestNote, noteRestOver } from './notify.js';
@@ -41,14 +40,14 @@ export function renderActive() {
   ${warmupCard(a, doneSets)}
   ${it && e ? `<div class="cur">
     <div class="stage">
-    <div class="setno"><b>${pending ? T('Set {0} of {1}', firstPending + 1, it.sets.length) : T(it.skipped ? 'Rest of this exercise skipped' : 'All sets done')}</b>
+    <div class="setno"><b>${pending ? setName(it, firstPending) : T(it.skipped ? 'Rest of this exercise skipped' : 'All sets done')}</b>
       <span class="pills" aria-hidden="true">${it.sets.map((s, k) => `<i class="${s.done ? 'on' : k === firstPending ? 'now' : ''}"></i>`).join('')}</span></div>
-    <section class="cur-ex"><h2${e.name.length > 18 ? ' class="long"' : ''}>${esc(e.name)}</h2>
-      <div><p>${T('Target')} ${range} · RPE ${it.rpe?.join('–') || '7–8'}${it.supersetId ? ` · ${T('Superset')}${partner ? ' + ' + esc(ex(partner.exId)?.name || '') : ''}` : ''}</p>
+    <section class="cur-ex"><h2${e.name.length > 18 ? ' class="long"' : ''}>${esc(e.name)}</h2>${plainLine(e)}
+      <div><p>${pending?.type === 'warmup' ? T('Light, only to get ready') : `${T('Target')} ${range} · RPE ${it.rpe?.join('–') || '7–8'}`}${it.supersetId ? ` · ${T('Superset')}${partner ? ' + ' + esc(ex(partner.exId)?.name || '') : ''}` : ''}</p>
       <button class="soft" data-a="demo" data-id="${e.id}">${T('How to do it')}</button></div></section>
     ${it.rec?.suggestedWeight ? `<div class="suggest"><span>${esc(reasonText(it.rec.reason || ''))}</span><button class="btn small" data-a="acceptW" data-uid="${it.uid}" data-mode="active">${T('Accept')} ${W(it.rec.suggestedWeight)}</button></div>` : ''}
     ${pending ? setNow(it, e, pending, firstPending) : ''}
-    <div class="lasttime"><span>${T('Last time')} ${prev ? prev.sets.map(s => `${s.weight ? wNum(s.weight) + '×' : ''}${s.reps}`).join(', ') + (prev.sets.some(s => s.weight) ? ' ' + units() : '') : '–'}</span>${pending ? copyBtn(it, e, firstPending) : ''}</div>
+    <div class="lasttime"><span>${prev ? `${T('Last time')} ${prev.sets.map(s => `${s.weight ? wNum(s.weight) + '×' : ''}${s.reps}`).join(', ')}${prev.sets.some(s => s.weight) ? ' ' + units() : ''}` : pending && isGuess(it) ? `<b>≈ ${T('A first guess.')}</b> ${T('Lower it if it feels heavy.')}` : T('First time')}</span>${pending ? copyBtn(it, e, firstPending) : ''}</div>
     ${pending ? `<button class="dome done-set" data-a="doneSet" data-uid="${it.uid}" data-k="${firstPending}" aria-label="${T('Set done')}">${T('Done')}</button>`
       : nextIdx >= 0 ? `<button class="dome done-set long" data-a="jump" data-i="${nextIdx}">${T('Next exercise')} →</button>` : `<button class="dome done-set long" data-a="finishAsk">${T('Finish workout')}</button>`}
     </div>
@@ -63,7 +62,7 @@ export function renderActive() {
     <div class="setlist">${it.sets.map((s, k) => k === firstPending ? '' : setRow(it, e, s, k)).join('')}
     ${it.dropSet ? `<p class="mute small">${T('Drop set')}: ${T('after the last set, drop ~20–25% and go close to failure.')}</p>` : ''}</div>
     <div class="row wrap"><button class="btn small ghost" data-a="addSet" data-uid="${it.uid}" data-mode="active">+ ${T('Add set')}</button>${it.sets.length > 1 && it.sets.some(s => !s.done) ? `<button class="btn small ghost" data-a="delSet" data-uid="${it.uid}" data-k="${it.sets.findLastIndex(s => !s.done)}" data-mode="active">− ${T('Remove set')}</button>` : ''}<button class="btn small ghost" data-a="undoSet">↶ ${T('Undo last set')}</button><button class="btn small ghost" data-a="replace" data-uid="${it.uid}" data-mode="active">⇄ ${T('Replace')}</button><button class="btn small ghost" data-a="skipCur">${T(it.skipped ? 'Unskip' : it.sets.some(s => s.done) ? 'Skip the rest' : 'Skip')}</button>${canLoad(e) ? `<button class="btn small ghost" data-a="plates" data-uid="${it.uid}" data-mode="active">${T('Plates & warm-up')}</button>` : ''}</div>
-    <textarea class="notes" placeholder="${T('Notes for today')}" data-c="exNote" data-uid="${it.uid}">${esc(it.notes || '')}</textarea>
+    <textarea class="notes" aria-label="${T('Notes for today')}" placeholder="${T('Notes for today')}" data-c="exNote" data-uid="${it.uid}">${esc(it.notes || '')}</textarea>
     <div class="row"><button class="btn ghost" data-a="navEx" data-d="-1" ${a.cur === 0 ? 'disabled' : ''}>‹ ${T('Prev')}</button><button class="btn ghost" data-a="navEx" data-d="1" ${a.cur >= a.exercises.length - 1 ? 'disabled' : ''}>${T('Next')} ›</button></div>
   </section>` : '<div class="cur"><div class="after">'}
   <section class="card"><div class="hd"><h3>${T('Up next')}</h3><span class="row"><button class="btn small ghost" data-a="timeLeft">${T('Change time')}</button><button class="btn small ghost" data-a="togglePlanEdit">${showPlan ? T('Done') : T('Edit')}</button></span></div>
@@ -74,6 +73,11 @@ export function renderActive() {
   <p class="mute small center">* ${T('Calories are estimates.')}</p>
   </div></div></div>`;
 }
+
+// "Warm-up 1 of 2" or "Set 2 of 3": warm-up sets are counted on their own.
+const isWarm = s => s.type === 'warmup';
+const setNo = (it, k) => it.sets.slice(0, k + 1).filter(s => isWarm(s) === isWarm(it.sets[k])).length;
+const setName = (it, k) => { const w = isWarm(it.sets[k]), n = it.sets.filter(s => isWarm(s) === w).length; return w && n === 1 ? T('Warm-up set') : T(w ? 'Warm-up {0} of {1}' : 'Set {0} of {1}', setNo(it, k), n); };
 
 // The plan has a warm-up, but only the person knows whether it was done. Asked once, at the start.
 function warmupCard(a, done) {
@@ -102,9 +106,13 @@ on('timeGo', el => applyTime(el.dataset.v === 'more' ? Math.round(wf.remainingSe
 on('timeCustom', f => { const m = +new FormData(f).get('m'); if (m > 0) applyTime(Math.min(240, m)); });
 on('timeUndo', () => { toast(T(wf.undoTimeLeft() ? 'Your earlier plan is back' : 'You logged a set since, so the plan stays as it is')); go(); });
 
-const typeLabel = (it, s, k) => ({ warmup: 'W', working: k + 1 - it.sets.filter((x, j) => j < k && x.type === 'warmup').length, drop: 'D', superset: 'S', failure: 'F', backoff: 'B' }[s.type] ?? k + 1);
+const typeLabel = (it, s, k) => ({ warmup: T('W'), drop: 'D', superset: 'S', failure: T('F'), backoff: 'B' }[s.type] ?? setNo(it, k));
+const typeBadge = (it, s, k) => `<span class="sn t-${s.type}" title="${T(TYPE_NAME[s.type] || 'Working')}">${typeLabel(it, s, k)}</span>`;
+const TYPE_NAME = { warmup: 'Warm-up', working: 'Working', drop: 'Drop', superset: 'Superset', failure: 'Failure', backoff: 'Back-off' };
 const hasLoad = e => !['bw', 'band', 'time', 'cardio'].includes(e.load);
-const weightLabel = e => (e.load === 'db' ? (e.uni ? 'kg' : 'kg/hand') : e.load === 'abw' ? 'assist' : e.load === 'wbw' ? '+kg' : e.load === 'bb' ? 'kg total' : 'kg').replace('kg', units());
+const weightLabel = e => e.load === 'db' && !e.uni ? `${units()}/${T('hand')}` : e.load === 'abw' ? T('assist') : e.load === 'wbw' ? `+${units()}` : e.load === 'bb' ? `${units()} total` : units();
+// Here an empty weight is almost always forgotten. Without extra weight or help from the machine it can be right.
+const needsLoad = e => ['db', 'db1', 'bb', 'machine', 'cable'].includes(e.load);
 const repsLabel = e => T(e.load === 'time' ? 'seconds' : e.load === 'cardio' ? 'min' : 'reps');
 const typedAttr = (it, k) => f => `data-i="typed" data-uid="${it.uid}" data-k="${k}" data-f="${f}"`;
 
@@ -113,7 +121,7 @@ function setNow(it, e, s, k) {
   const typed = s.typed || {}, at = typedAttr(it, k), key = `${it.uid}-${k}`;
   const ups = S().settings.steps.filter(v => v > 0).sort((x, y) => x - y), step = +S().settings.bigStep || (ups.find(v => v >= 2) ?? ups.at(-1) ?? 2.5);
   const w = typed.w ?? wNum(s.weight), r = typed.r ?? s.reps;
-  const big = (id, f, v, ph, label, name) => `<label><input type="number" inputmode="${f === 'w' ? 'decimal' : 'numeric'}" step="${f === 'w' ? 0.5 : 1}" id="${id}" style="--n:${String(v === '' || v == null ? ph : v).length}" ${at(f)} value="${esc(v)}" placeholder="${esc(ph)}" aria-label="${name}"><span>${label}</span></label>`;
+  const big = (id, f, v, ph, label, name) => `<label><input type="number" inputmode="${f === 'w' ? 'decimal' : 'numeric'}" step="${f === 'w' ? 'any' : 1}" id="${id}" style="--n:${String(v === '' || v == null ? ph : v).length}" ${at(f)} value="${esc(v)}" placeholder="${esc(ph)}" aria-label="${name}"><span>${label}</span></label>`;
   const pm = (a, v) => `<div class="pm"><button data-a="${a}" data-uid="${it.uid}" data-k="${k}" data-v="${-v}" aria-label="−${v}">−</button><button data-a="${a}" data-uid="${it.uid}" data-k="${k}" data-v="${v}" aria-label="+${v}">+</button></div>`;
   return `<div class="now" data-row="${key}">
     <div class="bignum">${hasLoad(e) ? big('w-' + key, 'w', w, '0', weightLabel(e), T('Weight')) + pm('stepW', step) : `<b class="bwt">${T(e.load === 'band' ? 'Band' : 'Bodyweight')}</b>`}</div>
@@ -156,11 +164,11 @@ on('setMore', el => { const d = el.parentElement; d.open = !d.open; store.update
 
 // The other sets: finished ones, and later ones that can be ticked out of order.
 function setRow(it, e, s, k) {
-  const typed = s.typed || {}, at = typedAttr(it, k), typeL = typeLabel(it, s, k), loaded = hasLoad(e);
-  if (s.done) return `<div class="srow done"><span class="sn t-${s.type}">${typeL}</span><span class="sv">${loaded && s.weight !== '' ? wNum(s.weight) + ' ' + units() + ' × ' : ''}${s.reps} ${repsLabel(e)}${s.rpe ? ' · RPE ' + s.rpe : ''}${s.rir !== '' && s.rir != null ? ' · RIR ' + s.rir : ''}</span><button class="mini" data-a="editSet" data-uid="${it.uid}" data-k="${k}" aria-label="${T('Edit set')}">✎</button></div>`;
+  const typed = s.typed || {}, at = typedAttr(it, k), loaded = hasLoad(e);
+  if (s.done) return `<div class="srow done">${typeBadge(it, s, k)}<span class="sv">${loaded && s.weight !== '' ? wNum(s.weight) + ' ' + units() + ' × ' : ''}${s.reps} ${repsLabel(e)}${s.rpe ? ' · RPE ' + s.rpe : ''}${s.rir !== '' && s.rir != null ? ' · RIR ' + s.rir : ''}</span><button class="mini" data-a="editSet" data-uid="${it.uid}" data-k="${k}" aria-label="${T('Edit set')}">✎</button></div>`;
   return `<div class="srow" data-row="${it.uid}-${k}">
-    <span class="sn t-${s.type}">${typeL}</span>
-    ${loaded ? `<label class="fld"><input type="number" inputmode="decimal" step="0.5" id="w-${it.uid}-${k}" ${at('w')} value="${esc(typed.w ?? wNum(s.weight))}" aria-label="${T('Weight')}"><small>${weightLabel(e)}</small></label>` : '<span class="fld bw">BW</span>'}
+    ${typeBadge(it, s, k)}
+    ${loaded ? `<label class="fld"><input type="number" inputmode="decimal" step="any" id="w-${it.uid}-${k}" ${at('w')} value="${esc(typed.w ?? wNum(s.weight))}" aria-label="${T('Weight')}"><small>${weightLabel(e)}</small></label>` : `<span class="fld bw">${T('BW')}</span>`}
     <label class="fld"><input type="number" inputmode="numeric" id="r-${it.uid}-${k}" ${at('r')} placeholder="${esc(s.targetReps)}" value="${esc(typed.r ?? s.reps)}" aria-label="${T('reps')}"><small>${repsLabel(e)}</small></label>
     <button class="check" data-a="doneSet" data-uid="${it.uid}" data-k="${k}" aria-label="${T('Set done')}">✓</button>
   </div>`;
@@ -185,17 +193,17 @@ export function renderRest() {
   if (!el) { el = document.createElement('div'); el.id = 'restbar'; el.setAttribute('role', 'timer'); document.body.appendChild(el); }
   document.body.classList.add('resting');
   el.innerHTML = `<i id="restFill"></i><button class="rl" data-a="goActive" aria-label="${T('Rest timer')}"><b id="restLeft"></b><span>${esc(ex(a.exercises[a.cur]?.exId)?.name || '')}</span></button>
-    <button class="rb" data-a="restAdj" data-v="-15" aria-label="−15 s">−15</button>${holdBtn(a, 'rb')}<button class="rb" data-a="restAdj" data-v="15" aria-label="+15 s">+15</button><button class="rb accent" data-a="restSkip">${T('Skip')}</button>`;
+    <button class="rb" data-a="restAdj" data-v="-15" aria-label="−15 ${T('sec')}">−15</button>${holdBtn(a, 'rb')}<button class="rb" data-a="restAdj" data-v="15" aria-label="+15 ${T('sec')}">+15</button><button class="rb accent" data-a="restSkip">${T('Skip')}</button>`;
   paintRest(a);
 }
 // The words are there twice: dark on the light part, white on the blue. The blue layer is cut off at the level it has drained to.
 function restScreen(a) {
   const it = a.exercises[a.cur], e = it && ex(it.exId), k = it && !it.skipped ? it.sets.findIndex(s => !s.done) : -1, s = it?.sets[k];
   const kg = s && (s.typed?.w ?? wNum(s.weight)), reps = s && ((s.typed?.r ?? s.reps) || s.targetReps);
-  const words = `<p>${s ? T('When the blue is gone, set {0} starts.', k + 1) : T('When the blue is gone, your rest is over.')}</p><b class="left"></b>
-    <div>${s ? `<span>${T('Set')} ${k + 1} · ${esc(e?.name || it.name)}</span><strong>${hasLoad(e) && kg !== '' ? `${esc(kg)} ${units()}, ` : ''}${esc(reps)} ${repsLabel(e)}</strong>` : ''}</div>`;
+  const words = `<p>${s && !isWarm(s) ? T('When the blue is gone, set {0} starts.', setNo(it, k)) : T('When the blue is gone, your rest is over.')}</p><b class="left"></b>
+    <div>${s ? `<span>${isWarm(s) ? T('Warm-up set') : `${T('Set')} ${setNo(it, k)}`} · ${esc(e?.name || it.name)}</span><strong>${hasLoad(e) && kg !== '' ? `${esc(kg)} ${units()}, ` : ''}${esc(reps)} ${repsLabel(e)}</strong>` : ''}</div>`;
   return `<div class="rwords">${words.replace('class="left"', 'class="left" id="restLeft"')}</div><div class="rblue" id="restFill" aria-hidden="true"><div class="rwords">${words}</div></div>
-    <div class="rctl"><button class="tall" data-a="restAdj" data-v="15">+15 ${T('sec')}</button><button class="tall go" data-a="restSkip">${s ? T('Start set {0}', k + 1) : T('Skip rest')}</button><button data-a="restAdj" data-v="-15">−15 ${T('sec')}</button>${holdBtn(a)}</div>`;
+    <div class="rctl"><button class="tall" data-a="restAdj" data-v="15">+15 ${T('sec')}</button><button class="tall go" data-a="restSkip">${s && !isWarm(s) ? T('Start set {0}', setNo(it, k)) : T('Skip rest')}</button><button data-a="restAdj" data-v="-15">−15 ${T('sec')}</button>${holdBtn(a)}</div>`;
 }
 const restLeft = a => Math.ceil(wf.restLeftMs(a) / 1000);
 const holdBtn = (a, cls = '') => { const held = a.rest.held != null; return `<button class="${cls}" data-a="restHold" aria-label="${T(held ? 'Resume the rest timer' : 'Pause the rest timer')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${held ? 'M8 5.5v13l10.5-6.5z' : 'M9 6v12M15 6v12'}"/></svg></button>`; };
@@ -251,6 +259,11 @@ let lastTick = 0;
 const num = (v, lo, hi) => v === '' || isNaN(+v) ? '' : Math.max(lo, Math.min(hi, +v));
 const val = id => $('#' + id)?.value ?? '';
 on('doneSet', el => {
+  const it = S().active?.exercises.find(i => i.uid === el.dataset.uid), box = $(`#w-${el.dataset.uid}-${el.dataset.k}`);
+  if (it && box && box.value === '' && !el.dataset.blank && needsLoad(ex(it.exId) || {})) {
+    modal(`<h2>${T('No weight filled in')}</h2><p class="mute">${T('With a weight the app can compare next time and suggest the next step.')}</p><div class="stack-list choices"><button class="btn full" data-a="fillWeight" data-for="${box.id}">${T('Fill in the weight')}</button><button class="btn full ghost" data-a="doneSet" data-uid="${it.uid}" data-k="${esc(el.dataset.k)}" data-blank="1">${T('Save without a weight')}</button></div>`);
+    return;
+  }
   unlockAudio();
   if (Date.now() - lastTick < 400) return; // a double tap must not tick the next set
   lastTick = Date.now();
@@ -262,14 +275,15 @@ on('doneSet', el => {
   // carry the weight forward to later sets of the same type that still hold the old weight
   wf.mutateActive(a => { const it = a.exercises.find(i => i.uid === u); if (!it?.sets[k] || it.sets[k].done) return; const old = it.sets[k].weight; if (vals.weight !== undefined && vals.weight !== old) it.sets.forEach((s, j) => { if (j > k && !s.done && s.type === it.sets[k].type && s.weight === old) s.weight = vals.weight; }); });
   wf.completeSet(u, k, vals);
-  haptic(30);
+  haptic(30); if (el.dataset.blank) closeModal();
   go();
   if (S().active?.rest) window.scrollTo(0, 0); // the rest screen is at the top
 });
+on('fillWeight', el => { closeModal(); const i = document.getElementById(el.dataset.for); i?.focus(); });
 on('stepW', el => {
   const key = `${el.dataset.uid}-${el.dataset.k}`; const inp = $('#w-' + key); if (!inp) return;
   const v = Math.max(0, (+inp.value || 0) + +el.dataset.v);
-  inp.value = Math.round(v * 10) / 10; fit(inp);
+  inp.value = Math.round(v * 100) / 100; fit(inp);
   keepTyped(el.dataset.uid, +el.dataset.k, 'w', inp.value);
 });
 on('stepR', el => {
@@ -288,14 +302,14 @@ on('togglePlanEdit', () => { showPlan = !showPlan; go(); });
 on('restSkip', () => { wf.mutateActive(a => { a.rest = null; }); clearRestNote(); renderRest(); });
 on('restAdj', el => { wf.adjustRest(+el.dataset.v); tickRest(); renderRest(); });
 on('demo', el => {
-  const e = ex(el.dataset.id); const d = details(e);
-  modal(`<h2>${esc(e.name)}</h2>${movement(e)}<ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><div class="demo">${exerciseDiagram(e, [T('Front'), T('Back')])}</div><p><b>${T('Breathing')}:</b> ${esc(d.breathing)}</p><p class="mute small">${d.safety.map(esc).join(' · ')}</p>`);
+  const e = ex(el.dataset.id); const d = howTo(e);
+  modal(`<h2>${esc(e.name)}</h2>${plainLine(e)}${movement(e)}<ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><div class="demo">${exerciseDiagram(e, [T('Front'), T('Back')])}</div><p><b>${T('Breathing')}:</b> ${esc(d.breathing)}</p><p class="mute small">${d.safety.map(esc).join(' · ')}</p>`);
 });
 on('editSet', el => {
   const a = S().active; const it = a.exercises.find(i => i.uid === el.dataset.uid); const s = it.sets[+el.dataset.k];
   modal(`<h2>${T('Edit set')}</h2><form data-s="saveSetEdit" class="form" data-uid="${it.uid}" data-k="${el.dataset.k}">
     <label>${T('Weight')} (${units()})<input name="weight" type="number" step="any" min="0" inputmode="decimal" value="${wNum(s.weight)}"></label>
-    <label>Reps<input name="reps" type="number" inputmode="numeric" value="${esc(s.reps)}"></label>
+    <label>${T('Repetitions')}<input name="reps" type="number" inputmode="numeric" value="${esc(s.reps)}"></label>
     <label>RPE<input name="rpe" type="number" step="0.5" min="1" max="10" value="${esc(s.rpe)}"></label>
     <label>RIR<input name="rir" type="number" min="0" max="10" value="${esc(s.rir)}"></label>
     <button class="btn full">${T('Save')}</button></form>`);
@@ -313,7 +327,7 @@ export function actualFields(h) {
   return `<div class="grid2 form">${[['warmup', 'Warm-up done (min)'], ['cooldown', 'Cooldown done (min)']].map(([k, l]) => `<label>${T(l)}<input name="${k}" type="number" inputmode="decimal" min="0" max="120" step="0.5" value="${v(k)}" placeholder="${T('planned {0}', p(k) || 0)}"></label>`).join('')}</div><p class="mute small">${T('0 means skipped. Leave blank if you are not sure; the app then does not count it.')}</p>`;
 }
 export function wearFields(w = {}) {
-  return `<div class="form"><label>${T('Average heart rate')} (bpm)<input name="hr" type="number" inputmode="numeric" min="30" max="230" value="${w?.avgHR || ''}"></label><label>${T('Wearable calories')} (kcal)<input name="kcal" type="number" inputmode="numeric" min="0" max="5000" value="${w?.kcal || ''}"></label>
+  return `<div class="form"><label>${T('Average heart rate')} (bpm)<input name="hr" type="number" inputmode="numeric" min="30" max="230" value="${w?.avgHR || ''}"></label><label>${T('Wearable calories')} (${T('kcal')})<input name="kcal" type="number" inputmode="numeric" min="0" max="5000" value="${w?.kcal || ''}"></label>
     <label>${T('Your device shows this as')}<select name="kind"><option value="active" ${w?.kind === 'active' ? 'selected' : ''}>${T('Active calories')}</option><option value="total" ${w?.kind !== 'active' ? 'selected' : ''}>${T('Total calories')}</option></select></label><p class="mute small">${T('If you enter wearable calories, they replace the app estimate (no double counting).')}</p></div>`;
 }
 export function readExtras(fd) {
@@ -327,7 +341,7 @@ on('finishAsk', () => {
     modal(`<h2>${T('No sets completed yet')}</h2><p class="mute">${T('There is nothing to save. Tick at least one set, or discard this workout.')}</p><div class="row"><button class="btn" data-a="closeModal">${T('Keep going')}</button><button class="btn danger" data-a="discardAsk">${T('Discard')}</button></div>`);
     return;
   }
-  const end = wf.likelyEnd(a), hm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const end = wf.likelyEnd(a), hm = t => new Date(t).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
   const pending = a.exercises.reduce((n, i) => n + (i.skipped ? 0 : i.sets.filter(s => !s.done).length), 0);
   modal(`<h2>${T('Finish workout')}?</h2>${pending ? `<p class="mute">${T("{0} sets not completed. They won't count.", pending)}</p>` : ''}
     ${end ? `<p class="note">${T('Your last set was at {0}. The workout will end there, so the time and calories stay right.', hm(a.lastDoneAt))}</p><label class="switch"><input type="checkbox" id="endNow"> ${T('No, I trained until now')}</label>` : ''}

@@ -2,8 +2,14 @@
 // The UI executes the returned actions. An optional LLM adapter can be plugged in later
 // for open-ended questions (see js/coach-llm.js), but routine commands never need it.
 
-const ID_WORDS = ['hari', 'mau', 'latihan', 'menit', 'saya', 'sedang', 'ganti', 'buat', 'buatkan', 'yang', 'tidak', 'apa', 'sebaiknya', 'kali', 'seminggu', 'kurangi', 'durasi', 'menjadi', 'masih', 'pegal', 'punggung', 'dada', 'setelah', 'dipakai', 'jam', 'aku', 'gue', 'dong', 'tolong', 'bisa', 'tanpa', 'selama', 'ini', 'lagi', 'kaki', 'bahu', 'mesin', 'olahraga', 'minggu', 'jadi', 'pakai', 'menggunakan', 'dan', 'berapa', 'cedera', 'cidera', 'sakit', 'nyeri', 'lutut', 'pinggang', 'siku', 'bagaimana', 'gimana', 'cara', 'itu', 'sudah', 'udah', 'belum', 'sembuh', 'kenapa', 'kapan', 'bikin', 'punya', 'gerakan', 'jelaskan', 'untuk', 'keseleo', 'terkilir', 'istirahat', 'beban', 'boleh', 'operasi'];
+const ID_WORDS = ['hari', 'mau', 'latihan', 'menit', 'saya', 'sedang', 'ganti', 'buat', 'buatkan', 'yang', 'tidak', 'apa', 'sebaiknya', 'kali', 'seminggu', 'kurangi', 'durasi', 'menjadi', 'masih', 'pegal', 'punggung', 'dada', 'setelah', 'dipakai', 'jam', 'aku', 'gue', 'dong', 'tolong', 'bisa', 'tanpa', 'selama', 'ini', 'lagi', 'kaki', 'bahu', 'mesin', 'olahraga', 'minggu', 'jadi', 'pakai', 'menggunakan', 'dan', 'berapa', 'cedera', 'cidera', 'sakit', 'nyeri', 'lutut', 'pinggang', 'siku', 'bagaimana', 'gimana', 'cara', 'itu', 'sudah', 'udah', 'belum', 'sembuh', 'kenapa', 'kapan', 'bikin', 'punya', 'gerakan', 'jelaskan', 'untuk', 'keseleo', 'terkilir', 'istirahat', 'beban', 'boleh', 'operasi', 'apakah', 'kamu', 'suka', 'warna', 'berapa', 'kapan', 'jelaskan', 'mau', 'makan', 'minum', 'setiap', 'tiap', 'otot', 'saja', 'atau', 'lebih', 'cukup', 'sebelum', 'sesudah', 'hamil', 'demam', 'pilek', 'gerakannya', 'menurunkan', 'mengecilkan', 'latih', 'dari', 'dengan', 'terbaik', 'peregangan', 'suplemen', 'halo', 'hapus', 'bandingkan', 'jadwal', 'berat', 'badan'];
 
+const EN_WORDS = ['the', 'what', 'how', 'why', 'which', 'when', 'should', 'make', 'create', 'my', 'me', 'is', 'are', 'i', 'can', 'do', 'with', 'for', 'today', 'and', 'this', 'replace', 'give', 'want', 'without', 'minute', 'minutes', 'does', 'have', 'only', 'chest', 'back', 'legs', 'shoulders'];
+/** The language of a message, or null when it does not show ("leg press", "RPE 8"). */
+export function clearLang(text) {
+  if (detectLang(text) === 'id') return 'id';
+  return (text.toLowerCase().match(/[a-z]+/g) || []).some(x => EN_WORDS.includes(x)) ? 'en' : null;
+}
 export function detectLang(text) {
   const w = text.toLowerCase().match(/[a-z]+/g) || [];
   const hits = w.filter(x => ID_WORDS.includes(x)).length;
@@ -102,6 +108,9 @@ const L = {
     help: 'I can build workouts, swap exercises, adjust duration, plan your week, work around an injury and answer basic gym questions. Try: "45 minute back and biceps", "chest press is taken, replace it", or "make a 5-day program".',
     generate: (n, m) => `Here's your ${n} (${m} min). Tap Start when you're ready, or edit anything first.`,
     recommend: (n, why) => `I'd suggest ${n} today. ${why}`,
+    offer: 'That sounds like a question I have no answer for, so nothing has changed. Do you want this workout instead?',
+    offerRec: (n, why) => `I'd suggest ${n}. ${why} Your current plan has not changed.`,
+    noAnswer: 'I have no good answer to that, and nothing has changed. I can answer questions about sets, reps, rest, weights, soreness, food, protein, sleep, warm-ups and how to do an exercise.',
     noPlan: 'There is no workout open to change yet. Tell me what you want to train and I\'ll build one.',
     replaced: (a, b) => `Swapped ${a} for ${b}. Same muscles, different equipment.`,
     noAlt: 'I couldn\'t find a suitable alternative with your current gym equipment.',
@@ -143,45 +152,48 @@ const L = {
     healedNone: 'Good to hear. That part is not protected in your Profile, so nothing needs to change. Start light.',
   },
   id: {
-    help: 'Saya bisa membuat workout, mengganti exercise, mengatur durasi, menyusun program mingguan, menghindari bagian yang cedera, dan menjawab pertanyaan dasar gym. Coba: "Latihan punggung dan biceps 45 menit", "Mesin chest press sedang dipakai, ganti exercise", atau "Buat program gym 5 kali seminggu".',
-    generate: (n, m) => `Ini workout ${n} kamu (${m} menit). Tekan Mulai kalau sudah siap, atau edit dulu.`,
+    help: 'Saya bisa membuat latihan, mengganti gerakan, mengatur durasi, menyusun program mingguan, menghindari bagian yang cedera, dan menjawab pertanyaan dasar gym. Coba: "Latihan punggung dan biceps 45 menit", "Mesin chest press sedang dipakai, ganti gerakan", atau "Buat program gym 5 kali seminggu".',
+    generate: (n, m) => `Ini rencananya: ${n} (${m} menit). Tekan Mulai kalau sudah siap, atau edit dulu.`,
     recommend: (n, why) => `Saran saya hari ini: ${n}. ${why}`,
-    noPlan: 'Belum ada workout yang terbuka. Sebutkan otot yang mau dilatih, nanti saya buatkan.',
+    offer: 'Sepertinya itu pertanyaan yang belum bisa saya jawab, jadi tidak ada yang berubah. Atau kamu mau latihan ini?',
+    offerRec: (n, why) => `Saran saya: ${n}. ${why} Rencanamu yang sekarang tidak berubah.`,
+    noAnswer: 'Saya belum punya jawaban yang tepat untuk itu, dan tidak ada yang berubah. Saya bisa menjawab soal set, repetisi, istirahat, beban, pegal, makan, protein, tidur, pemanasan, dan cara melakukan sebuah gerakan.',
+    noPlan: 'Belum ada latihan yang terbuka. Sebutkan otot yang mau dilatih, nanti saya buatkan.',
     replaced: (a, b) => `${a} sudah diganti dengan ${b}. Otot yang dilatih sama, alatnya berbeda.`,
     noAlt: 'Tidak ada alternatif yang cocok dengan alat di gym kamu saat ini.',
-    notInPlan: 'Tidak ada exercise di workout kamu saat ini yang memakai alat itu, jadi tidak perlu diganti.',
-    whichEx: 'Exercise mana yang mau diganti? Sebutkan nama mesin atau exercise-nya.',
-    duration: (m, e) => `Selesai. Workout sekarang disesuaikan ke sekitar ${m} menit (estimasi ${e} menit).`,
-    sore: (ms) => `Oke, ${ms} kamu masih pegal. Skor pemulihan otot itu sudah saya turunkan, jadi workout berikutnya akan menghindarinya. Gerakan ringan dan mobilitas bisa membantu.`,
+    notInPlan: 'Tidak ada gerakan di latihan kamu saat ini yang memakai alat itu, jadi tidak perlu diganti.',
+    whichEx: 'Gerakan mana yang mau diganti? Sebutkan nama mesin atau gerakannya.',
+    duration: (m, e) => `Selesai. Latihan sekarang disesuaikan ke sekitar ${m} menit (estimasi ${e} menit).`,
+    sore: (ms) => `Oke, ${ms} kamu masih pegal. Skor pemulihan otot itu sudah saya turunkan, jadi latihan berikutnya akan menghindarinya. Gerakan ringan dan mobilitas bisa membantu.`,
     soreGen: (n) => ` Pilihan yang cocok sekarang: ${n}.`,
     weekly: (d, s) => `Saya sudah menyusun program ${s} ${d} hari. Cek di bawah lalu konfirmasi untuk menyimpannya sebagai jadwal mingguan.`,
-    unknown: 'Maaf, saya tidak paham, atau itu di luar kemampuan saya. Saya bekerja offline dengan aturan tetap: membuat workout berdasarkan durasi dan otot, mengganti exercise, menyesuaikan sisa waktu, beban untuk sebuah exercise, membandingkan minggu, menyusun program mingguan, dan pertanyaan dasar gym.',
+    unknown: 'Maaf, saya tidak paham, atau itu di luar kemampuan saya. Saya bekerja offline dengan aturan tetap: membuat latihan berdasarkan durasi dan otot, mengganti gerakan, menyesuaikan sisa waktu, beban untuk sebuah gerakan, membandingkan minggu, menyusun program mingguan, dan pertanyaan dasar gym.',
     noDelete: 'Saya tidak pernah menghapus, membatalkan, atau menyelesaikan apa pun dari chat, jadi tidak ada yang berubah. Selesaikan atau buang latihan di layar latihan, hapus latihan lama dari ringkasannya, dan reset data di Profil.',
     timeLeft: (r) => `Selesai. ${r} Set yang sudah kamu kerjakan tidak berubah.`,
     timeWhich: 'Waktumu tinggal berapa menit? Contoh: "sisa 20 menit".',
     timeOver: 'Waktu itu sudah terlewati. Kamu bisa selesai sekarang, atau sebutkan sisa menitmu.',
-    whichOf: 'Exercise mana yang kamu maksud?',
-    whichWeight: 'Untuk exercise mana? Pilih salah satu, atau ketik namanya.',
-    weightNone: 'Exercise mana yang kamu maksud? Ketik namanya, misalnya "berapa beban untuk leg press". Patokannya, pilih beban yang menyisakan 2–3 repetisi bagus.',
+    whichOf: 'Gerakan mana yang kamu maksud?',
+    whichWeight: 'Untuk gerakan mana? Pilih salah satu, atau ketik namanya.',
+    weightNone: 'Gerakan mana yang kamu maksud? Ketik namanya, misalnya "berapa beban untuk leg press". Patokannya, pilih beban yang menyisakan 2–3 repetisi bagus.',
     weightNew: (n, w) => `${n}: belum ada set yang tercatat. ${w ? `Perkiraan awal yang aman: ${w}. ` : ''}Pilih beban yang menyisakan 2–3 repetisi bagus, lalu sesuaikan setelah set pertama.`,
     weightDo: (n, t, why) => `${n}: targetkan ${t} hari ini. ${why}`,
     weightBw: (n) => `${n} memakai berat badanmu, jadi tidak perlu memilih beban.`,
     compareNone: 'Saya perlu latihan di kedua minggu untuk membandingkan, dan datanya belum cukup. Saya hanya memakai yang kamu catat.',
     compare: (a, b) => `Minggu ini sejauh ini dibanding seluruh minggu lalu:\n${a}${b}`,
     ready: (a) => `Menurut estimasi, yang siap: ${a}.`,
-    noWant: (e) => `Tidak ada versi ${e} yang cocok untuk exercise itu di gym ini, jadi tidak ada yang berubah.`,
-    already: 'Exercise itu sudah memakainya, jadi tidak ada yang berubah.',
+    noWant: (e) => `Tidak ada versi ${e} yang cocok untuk gerakan itu di gym ini, jadi tidak ada yang berubah.`,
+    already: 'Gerakan itu sudah memakainya, jadi tidak ada yang berubah.',
     estimate: 'Hanya estimasi, bukan saran medis.',
     general: 'Panduan umum, bukan saran medis.',
-    exercise: (n, m) => `${n} terutama melatih ${m}. Caranya (langkah dalam bahasa Inggris, lihat juga gambarnya):`,
+    exercise: (n, m) => `${n} terutama melatih ${m}. Caranya:`,
     exLimited: (l) => `Lewati dulu gerakan ini karena memakai bagian yang kamu lindungi (${l}).`,
-    urgent: 'Tolong berhenti latihan. Nyeri dada, sesak napas, pingsan, mati rasa mendadak, atau jantung berdebar bisa jadi serius. Kalau sedang terjadi atau muncul lagi, segera hubungi nomor darurat setempat atau ke dokter. Saya tidak akan membuat workout untuk kondisi ini.',
-    hurt: (l) => `Semoga cepat pulih. Saya bisa membuat workout yang menghindari ${l}.`,
-    hurtWhich: 'Semoga cepat pulih. Bagian mana tepatnya? Pilih di bawah supaya workout bisa menghindarinya.',
-    hurtSaved: (l) => `Profilmu sudah melindungi ${l}, jadi semua workout menghindarinya.`,
+    urgent: 'Tolong berhenti latihan. Nyeri dada, sesak napas, pingsan, mati rasa mendadak, atau jantung berdebar bisa jadi serius. Kalau sedang terjadi atau muncul lagi, segera hubungi nomor darurat setempat atau ke dokter. Saya tidak akan membuat latihan untuk kondisi ini.',
+    hurt: (l) => `Semoga cepat pulih. Saya bisa membuat latihan yang menghindari ${l}.`,
+    hurtWhich: 'Semoga cepat pulih. Bagian mana tepatnya? Pilih di bawah supaya latihan bisa menghindarinya.',
+    hurtSaved: (l) => `Profilmu sudah melindungi ${l}, jadi semua latihan menghindarinya.`,
     hurtSee: 'Kalau parah, bengkak, mati rasa, atau tidak membaik, periksakan dulu ke dokter atau fisioterapis.',
-    protect: (l) => `Workout ini menghindari ${l}. Kalau ada yang terasa sakit, hentikan gerakan itu.`,
-    askSave: 'Profilmu belum berubah. Simpan supaya semua workout berikutnya juga begitu?',
+    protect: (l) => `Latihan ini menghindari ${l}. Kalau ada yang terasa sakit, hentikan gerakan itu.`,
+    askSave: 'Profilmu belum berubah. Simpan supaya semua latihan berikutnya juga begitu?',
     protectEmpty: (l) => `Tidak ada gerakan yang cocok untuk permintaan itu sambil melindungi ${l}. Coba otot lain, atau istirahat dan tanya fisioterapis gerakan apa yang aman.`,
     healed: (l) => `Syukurlah. Hapus perlindungan ${l} dari Profil? Mulai ringan dulu ya.`,
     healedNone: 'Syukurlah. Bagian itu tidak dilindungi di Profil, jadi tidak ada yang perlu diubah. Mulai ringan dulu ya.',

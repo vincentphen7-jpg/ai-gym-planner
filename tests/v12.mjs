@@ -24,7 +24,7 @@ await p.goto(URL); await p.waitForTimeout(500);
 await hash('library'); await p.locator('[data-c=libAvail]').uncheck(); await p.waitForTimeout(200);
 const shown = await p.locator('#libList .rowlink').count();
 ok('Library rows show thumbnails', shown > 100 && await p.locator('#libList .thumb').count() === shown, shown); await shot('library');
-const open = async q => { await p.evaluate(() => document.querySelector('.modal')?.remove()); await p.fill('#libQ', q); await p.locator('#libList .rowlink').first().click(); await p.waitForTimeout(400); };
+const open = async q => { await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); await p.fill('#libQ', q); await p.locator('#libList .rowlink').first().click(); await p.waitForTimeout(400); };
 await open('Leg Press');
 ok('Picture moves, with two poses', await p.locator('.poses.play.n2 svg').count() === 2); await shot('info');
 const seen = new Set(); for (let i = 0; i < 12; i++) { seen.add(await p.evaluate(() => [...document.querySelectorAll('.poses svg')].map(s => Math.round(getComputedStyle(s).opacity)).join(''))); await p.waitForTimeout(200); }
@@ -33,16 +33,16 @@ await p.click('[data-a=poseToggle]'); ok('Side by side view', await p.locator('.
 const href = await p.locator('.move a').getAttribute('href'); ok('Video search link', href === videoSearch('Leg Press') && href.includes('Leg%20Press'), href);
 await open('Smith Machine Row'); ok('Close variation is labelled', await p.getByText('close variation').count() === 1);
 await open('Renegade'); ok('No picture: says so and still links a video', await p.getByText('No picture for this one yet').count() === 1 && await p.locator('.move a').count() === 1);
-await p.evaluate(() => document.querySelector('.modal')?.remove());
+await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
 await hash('programme'); await shot('programme'); await p.locator('.exline').first().click(); await p.waitForTimeout(300);
 ok('Programme exercise opens its picture', await p.locator('.poses svg').count() === 2);
-await p.evaluate(() => document.querySelector('.modal')?.remove());
+await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
 await p.locator('[data-a=progOpen]').first().click(); await p.waitForTimeout(300); ok('Plan cards show thumbnails', await p.locator('.pcard .thumbbtn').count() >= 4); await shot('plan');
 await p.locator('[data-a=startDraft]').first().click(); await p.waitForTimeout(300); await shot('active');
 await p.locator('.cur [data-a=demo]').click(); await p.waitForTimeout(300); ok('Active workout opens the picture', await p.locator('.poses svg').count() === 2);
-await p.evaluate(() => document.querySelector('.modal')?.remove());
+await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
 await p.locator('.cur [data-a=replace]').click(); await p.locator('[data-a=repReason]').first().click(); await p.waitForTimeout(200); ok('Replacement choices show thumbnails', await p.locator('.modal .rowlink .thumb').count() > 0); await shot('replace');
-await p.evaluate(() => document.querySelector('.modal')?.remove());
+await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
 
 // Overflow, Indonesian, light theme, reduced motion
 await p.evaluate(() => window.__gym.store.update(s => { s.settings.lang = 'id'; s.settings.theme = 'light'; })); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.reload(); await p.waitForTimeout(500);

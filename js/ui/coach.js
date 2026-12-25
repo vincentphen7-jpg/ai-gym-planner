@@ -1,19 +1,20 @@
 import * as store from '../store.js';
 import * as wf from '../workflow.js';
-import { T, ML, EQUIP_LABEL, inLang } from '../i18n.js';
-import { esc, S, on, ex, toast, W, $ } from './common.js';
-import { parse, t as ct } from '../engine/coach.js';
+import { T, TN, ML, EL, EQUIP_LABEL, getLang, inLang } from '../i18n.js';
+import { esc, S, on, ex, howTo, plainLine, dateLabel, toast, W, $ } from './common.js';
+import { clearLang, parse, t as ct } from '../engine/coach.js';
 import { alternatives, replaceInPlan, justPlan, CATEGORIES, expandMuscles } from '../engine/generator.js';
 import { generateWeek, recommendedSplit, sessionName, SPLITS } from '../engine/weekly.js';
-import { getExercise, details } from '../data/exercises.js';
+import { getExercise } from '../data/exercises.js';
 import { findInjury } from '../engine/injury.js';
-import { answerTopic, findExercises, isQuestion } from '../engine/answers.js';
+import { answerTopic, findExercises, isQuestion, isRequest } from '../engine/answers.js';
 import { LIMITS, limitedIds, ruledOutBy, levelOf } from '../engine/limits.js';
 import { thumb } from './demo.js';
 import { uid, localDate, parseLocalDate, startOfWeek } from '../engine/util.js';
 import { begin } from './start.js';
 import { reasonText } from './exercise.js';
 import { fitTo } from './active.js';
+import { musclesName } from './workout.js';
 import { isOpen } from '../engine/work.js';
 import { recommend } from '../engine/progression.js';
 import { prescription } from '../engine/generator.js';
@@ -21,7 +22,7 @@ import { recoveryMap } from '../engine/recovery.js';
 import { weekReview } from '../engine/review.js';
 import { go } from '../app.js';
 
-const EXAMPLES_ID = ['Buatkan latihan dada dan tricep 45 menit.', 'Saya hanya punya waktu 20 menit lagi.', 'Mesinnya sedang dipakai.', 'Ganti pakai dumbbell saja.', 'Berapa beban yang sebaiknya saya gunakan?', 'Otot apa yang sebaiknya saya latih hari ini?', 'Bandingkan dengan minggu lalu.', 'Saya masih pegal setelah leg day.', 'Buatkan workout yang tidak menggunakan barbell.', 'Lutut saya cedera, buat latihan 30 menit.', 'Apa itu Romanian deadlift?', 'Buat program gym 5 kali seminggu.'];
+const EXAMPLES_ID = ['Buatkan latihan dada dan tricep 45 menit.', 'Saya hanya punya waktu 20 menit lagi.', 'Mesinnya sedang dipakai.', 'Ganti pakai dumbbell saja.', 'Berapa beban yang sebaiknya saya gunakan?', 'Otot apa yang sebaiknya saya latih hari ini?', 'Bandingkan dengan minggu lalu.', 'Saya masih pegal setelah latihan kaki.', 'Buatkan latihan yang tidak menggunakan barbell.', 'Lutut saya cedera, buat latihan 30 menit.', 'Apa itu Romanian deadlift?', 'Buat program gym 5 kali seminggu.'];
 const EXAMPLES = ['Create a 45-minute chest and triceps workout.', 'I only have 20 minutes left.', 'The chest press machine is occupied.', 'Replace this exercise with dumbbells.', 'How much weight should I use today?', 'Which muscles should I train today?', 'Compare my performance with last week.', 'My shoulders are sore today.', 'I want to train back without using a cable machine.', 'I have a knee injury, make me a 30 minute workout.', 'What is a Romanian deadlift?', 'Make a 4-day program.'];
 
 export function renderCoach() {
@@ -41,25 +42,29 @@ function msgHTML(m) {
   let card = '';
   if (m.card?.type === 'plan') {
     const p = m.card;
-    card = `<div class="mcard"><b>${esc(T(p.name))}</b><span class="mute small">~${p.est} min · ${p.items.length} ${T('Exercises')}</span><ol>${p.items.map(i => `<li>${esc(i)}</li>`).join('')}</ol>
+    card = `<div class="mcard"><b>${esc(TN(p.name))}</b><span class="mute small">~${esc(p.est)} ${T('min')} · ${p.items.length} ${T('Exercises')}</span><ol>${p.items.map(i => `<li>${esc(i)}</li>`).join('')}</ol>
       ${p.live ? `<div class="row"><button class="btn small" data-a="coachStart">${T('Start')}</button><a class="btn small ghost" href="#plan">${T('Open plan')}</a></div>` : ''}</div>`;
   }
   if (m.card?.type === 'week') {
     const w = m.card.plan;
-    card = `<div class="mcard"><b>${esc(T(SPLITS[w.split].name))} · ${w.days}x</b><ul>${w.sessions.map(s => `<li>${esc(parseLocalDate(s.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' }))}: ${esc(T(sessionName(s)))}</li>`).join('')}</ul>
-      ${m.card.state === 'pending' ? `<div class="row"><button class="btn small" data-a="weekConfirm" data-id="${m.id}">${T('Confirm')}</button><button class="btn small ghost" data-a="weekReject" data-id="${m.id}">${T('Cancel')}</button></div>` : `<p class="mute small">${m.card.state === 'saved' ? '✓ ' + T('Saved') : T('Cancel')}</p>`}</div>`;
+    card = `<div class="mcard"><b>${esc(T(SPLITS[w.split].name))} · ${esc(w.days)}×</b><ul>${w.sessions.map(s => `<li>${esc(dateLabel(parseLocalDate(s.date), { weekday: 'short', day: 'numeric' }))}: ${esc(T(sessionName(s)))}</li>`).join('')}</ul>
+      ${m.card.state === 'pending' ? `<div class="row"><button class="btn small" data-a="weekConfirm" data-id="${esc(m.id)}">${T('Confirm')}</button><button class="btn small ghost" data-a="weekReject" data-id="${esc(m.id)}">${T('Cancel')}</button></div>` : `<p class="mute small">${m.card.state === 'saved' ? '✓ ' + T('Saved') : T('Cancel')}</p>`}</div>`;
   }
   if (m.card?.type === 'ex') {
     const e = ex(m.card.id);
-    if (e) card = `<div class="mcard"><button class="rowlink" data-a="info" data-id="${e.id}">${thumb(e.id)}<div><b>${esc(e.name)}</b><p class="mute small">${e.primary.map(ML).join(', ')}</p></div><span>›</span></button><ol>${details(e).steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    if (e) card = `<div class="mcard"><button class="rowlink" data-a="info" data-id="${e.id}">${thumb(e.id)}<div><b>${esc(e.name)}</b>${plainLine(e)}<p class="mute small">${e.primary.map(ML).join(', ')}</p></div><span>›</span></button><ol>${howTo(e).steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
       <div class="row"><button class="btn small" data-a="info" data-id="${e.id}">${T('See the movement')}</button></div>
       ${m.card.others?.length ? `<p class="mute small">${T('Similar names')}</p><div class="chips">${m.card.others.map(ex).filter(Boolean).map(o => `<button class="chip" data-a="info" data-id="${o.id}">${esc(o.name)}</button>`).join('')}</div>` : ''}</div>`;
   }
-  if (m.card?.type === 'choose') card = m.card.state === 'pending' ? `<div class="mcard"><div class="chips">${m.card.items.map(x => `<button class="chip" data-a="chatPick" data-id="${m.id}" data-v="${esc(x.uid)}">${esc(x.name)}</button>`).join('')}</div></div>` : '';
+  if (m.card?.type === 'offer') {
+    const c = m.card;
+    card = c.state === 'pending' ? `<div class="mcard"><b>${esc(TN(c.name))} · ${esc(c.minutes)} ${T('min')}</b><div class="row"><button class="btn small" data-a="offerGo" data-id="${esc(m.id)}">${T('Make this workout')}</button><button class="btn small ghost" data-a="offerNo" data-id="${esc(m.id)}">${T('No')}</button></div></div>` : '';
+  }
+  if (m.card?.type === 'choose') card = m.card.state === 'pending' ? `<div class="mcard"><div class="chips">${m.card.items.map(x => `<button class="chip" data-a="chatPick" data-id="${esc(m.id)}" data-v="${esc(x.uid)}">${esc(x.name)}</button>`).join('')}</div></div>` : '';
   if (m.card?.type === 'limits') {
     const c = m.card, names = c.sel.map(partName).join(', ');
-    card = c.state === 'pending' ? `<div class="mcard">${c.pick ? `<div class="chips">${c.pick.map(k => `<button class="chip${c.sel.includes(k) ? ' on' : ''}" aria-pressed="${c.sel.includes(k)}" data-a="limPick" data-id="${m.id}" data-v="${k}">${esc(partName(k))}</button>`).join('')}</div>` : ''}
-      <div class="row"><button class="btn small" data-a="limSave" data-id="${m.id}" ${c.sel.length ? '' : 'disabled'}>${T(c.remove ? 'Remove from Profile' : 'Save to Profile')}</button><button class="btn small ghost" data-a="limNo" data-id="${m.id}">${T('Not now')}</button></div>
+    card = c.state === 'pending' ? `<div class="mcard">${c.pick ? `<div class="chips">${c.pick.map(k => `<button class="chip${c.sel.includes(k) ? ' on' : ''}" aria-pressed="${c.sel.includes(k)}" data-a="limPick" data-id="${esc(m.id)}" data-v="${k}">${esc(partName(k))}</button>`).join('')}</div>` : ''}
+      <div class="row"><button class="btn small" data-a="limSave" data-id="${esc(m.id)}" ${c.sel.length ? '' : 'disabled'}>${T(c.remove ? 'Remove from Profile' : 'Save to Profile')}</button><button class="btn small ghost" data-a="limNo" data-id="${esc(m.id)}">${T('Not now')}</button></div>
       <p class="mute small">🔒 ${T('Stays on this device.')}</p></div>`
       : `<div class="mcard"><p class="mute small">${c.state === 'saved' ? `✓ ${T(c.remove ? 'Removed from Profile' : 'Saved to Profile')}: ${esc(names)} · <a href="#profile">${T('Profile')}</a>` : T('Profile not changed')}</p></div>`;
   }
@@ -86,8 +91,9 @@ const pushLimits = (text, parts, pick, remove) => push('coach', text, { type: 'l
 
 // Questions: basic topics first, then "what is / how do I do <exercise>".
 function answer(text, p, lang) {
-  if (['weight', 'compare', 'no_delete', 'time_left', 'time_which'].includes(p.intent)) return false;
+  if (['weight', 'no_delete', 'time_left', 'time_which'].includes(p.intent)) return false;
   const s = S(), topic = answerTopic(text, { weight: s.profile.weight, experience: s.profile.experience, muscles: p.muscles, T });
+  if (p.intent === 'compare' && topic?.topic !== 'free') return false;
   if (topic) { push('coach', `${topic.text(lang)}\n\n${ct(lang, 'general')}`); return true; }
   if (['weekly', 'adjust_duration', 'recommend', 'compare', 'no_delete', 'time_left', 'time_which'].includes(p.intent) || p.minutes) return false;
   const asks = isQuestion(text), short = text.trim().split(/\s+/).length <= 4;
@@ -99,7 +105,8 @@ function answer(text, p, lang) {
   return true;
 }
 
-export function handle(text) { const first = parse(text); inLang(first.lang, () => respond(text, first)); }
+// The answer comes in the language of the question. When that does not show, in the language of the app.
+export function handle(text) { const first = parse(text); first.lang = clearLang(text) || getLang(); inLang(first.lang, () => respond(text, first)); }
 function respond(text, first) {
   const inj = findInjury(text), lang = first.lang;
   if (inj.urgent) { push('user', text); push('coach', ct(lang, 'urgent')); return; }
@@ -127,7 +134,7 @@ function respond(text, first) {
 let undo = null; // offered as a toast after the reply
 function swapNow(uid, reason, want, lang) {
   const s = S(), mode = s.active ? 'active' : 'draft', plan = s[mode], it = plan?.exercises.find(i => i.uid === uid); if (!it || !isOpen(it)) { push('coach', ct(lang, 'whichEx')); return; }
-  const has = q => ex(it.exId)?.equip.some(g => g.some(o => q.includes(o))), wantName = want.map(e => EQUIP_LABEL[e] || e).join(', ');
+  const has = q => ex(it.exId)?.equip.some(g => g.some(o => q.includes(o))), wantName = want.map(EL).join(', ');
   if (want.length && has(want)) { push('coach', ct(lang, 'already')); return; }
   const mark = x => wf.markUnavailable(x, it.exId); if (reason === 'equipment') { if (mode === 'active') wf.mutateActive(mark); else store.update(st => mark(st.draft)); }
   let alts = alternatives(it.exId, want.length && reason === 'occupied' ? 'occupied' : reason, { ...wf.planCtx(S()[mode]), want: want.length ? want : undefined }, 30);
@@ -166,7 +173,7 @@ function compareText(lang) {
   const s = S(), r = weekReview({ history: s.history, custom: s.customExercises, profile: s.profile, weekStart: localDate(startOfWeek()), sessionsTarget: 0 });
   if (!r.count || !r.prevCount) return ct(lang, 'compareNone');
   const min = Math.round, line = (l, a, b) => `• ${T(l)}: ${a} (${T('last week')} ${b})`, lift = (l, x) => x.length ? `\n${T(l)}: ${x.slice(0, 3).map(i => `${i.name} ${i.pct > 0 ? '+' : '−'}${Math.abs(min(i.pct * 100))}%`).join(', ')}.` : '';
-  return ct(lang, 'compare', [line('Workouts', r.count, r.prevCount), line('Sets', r.sets, r.prevSets), line('Total time', `${min(r.minutes)} min`, `${min(r.prevMinutes)} min`), line('Volume', W(min(r.volume)), W(min(r.prevVolume)))].join('\n'), lift('Stronger', r.improved) + lift('Lower', r.declined));
+  return ct(lang, 'compare', [line('Workouts', r.count, r.prevCount), line('Sets', r.sets, r.prevSets), line('Total time', `${min(r.minutes)} ${T('min')}`, `${min(r.prevMinutes)} ${T('min')}`), line('Volume', W(min(r.volume)), W(min(r.prevVolume)))].join('\n'), lift('Stronger', r.improved) + lift('Went down', r.declined));
 }
 
 // protect: body parts from the message, for this request only.
@@ -178,22 +185,32 @@ function run(text, p, lang, protect) {
   const planLimits = plan => { if (protect) plan.protect = { injuries: [...new Set([...(plan.protect?.injuries || []), ...protect.injuries])] }; };
   const minutes = p.minutes || s.profile.sessionMin || 45;
   undo = null;
+  const offer = (msg, o) => push('coach', msg, { type: 'offer', state: 'pending', minutes, ...o }, true);
   try {
     switch (p.intent) {
       case 'generate': {
         const muscles = p.muscles.filter(m => m !== 'cardio');
         const category = p.category || (muscles.length ? 'custom' : 'ai');
+        // A question is never taken as an order: the plan stays until the person taps the offer.
+        if (!protect && isQuestion(text) && !isRequest(text)) {
+          if (!muscles.length && !p.category && !p.minutes && !p.excludeEquip.length) push('coach', ct(lang, 'noAnswer'), null, true);
+          else offer(ct(lang, 'offer'), { category, muscles: category === 'custom' ? muscles : [], excludeEquip: p.excludeEquip, name: category === 'custom' ? musclesName(muscles) : CATEGORIES[category].name });
+          break;
+        }
         const plan = wf.generate({ minutes, category, muscles: category === 'custom' ? muscles : [], excludeEquip: p.excludeEquip, protect });
-        if (category === 'custom') { plan.name = muscles.map(ML).join(' & '); wf.setDraft(plan); }
-        if (p.excludeEquip.length) plan.notes.push(`Avoiding: ${p.excludeEquip.join(', ')}`);
-        showPlan(ct(lang, 'generate', T(plan.name), Math.round(plan.estimate.totalMin)), plan);
+        if (category === 'custom') { plan.name = musclesName(muscles); wf.setDraft(plan); }
+        if (p.excludeEquip.length) plan.notes.push(`Avoiding: ${p.excludeEquip.map(e => EQUIP_LABEL[e] || e).join(', ')}`);
+        showPlan(ct(lang, 'generate', TN(plan.name), Math.round(plan.estimate.totalMin)), plan);
         break;
       }
       case 'recommend': {
-        const jp = justPlan({ ...wf.ctx({ profile: wf.withLimits(s.profile, protect) }), lang });
+        const jp = justPlan({ ...wf.ctx({ profile: wf.withLimits(s.profile, protect) }) });
         const rec = recoveryMap(s.history, { custom: s.customExercises, inputs: s.recoveryInputs }), ok = s.history.length ? Object.keys(rec).filter(m => rec[m].status === 'ready') : [];
+        if (s.draft && !protect && !isRequest(text)) { // there is a plan already, and nobody asked to change it
+          offer(ct(lang, 'offerRec', T(jp.name), T(jp.why)) + (ok.length ? ' ' + ct(lang, 'ready', ok.slice(0, 6).map(ML).join(', ')) : ''), { category: jp.category, prog: jp.prog, name: jp.name }); break;
+        }
         const plan = jp.prog ? wf.programme(jp.prog, minutes, protect) : wf.generate({ minutes, category: jp.category, protect });
-        showPlan(ct(lang, 'recommend', T(jp.name), jp.why) + (ok.length ? ' ' + ct(lang, 'ready', ok.slice(0, 6).map(ML).join(', ')) : ''), plan);
+        showPlan(ct(lang, 'recommend', T(jp.name), T(jp.why)) + (ok.length ? ' ' + ct(lang, 'ready', ok.slice(0, 6).map(ML).join(', ')) : ''), plan);
         break;
       }
       case 'replace': {
@@ -218,7 +235,7 @@ function run(text, p, lang, protect) {
       case 'adjust_duration': {
         if (protect) {
           const d = s.draft, plan = wf.generate({ minutes: p.minutes, category: d && !d.prog ? d.category : 'ai', muscles: d?.category === 'custom' ? d.muscles : [], protect });
-          showPlan(ct(lang, 'generate', T(plan.name), Math.round(plan.estimate.totalMin)), plan);
+          showPlan(ct(lang, 'generate', TN(plan.name), Math.round(plan.estimate.totalMin)), plan);
         } else if (s.active) { // the running workout comes first; the time already spent counts
           const left = p.minutes - wf.elapsedMs(s.active) / 60000; if (left < 1) { push('coach', ct(lang, 'timeOver')); break; }
           push('coach', ct(lang, 'timeLeft', fitTo(left).text)); undo = 'timeUndo';
@@ -228,7 +245,7 @@ function run(text, p, lang, protect) {
           push('coach', ct(lang, 'duration', p.minutes, Math.round(np.estimate.totalMin)), planCard(np));
         } else {
           const plan = wf.generate({ minutes: p.minutes, category: 'ai' });
-          showPlan(ct(lang, 'generate', T(plan.name), Math.round(plan.estimate.totalMin)), plan);
+          showPlan(ct(lang, 'generate', TN(plan.name), Math.round(plan.estimate.totalMin)), plan);
         }
         break;
       }
@@ -237,7 +254,7 @@ function run(text, p, lang, protect) {
         const own = p.muscles.length || p.category, cat = own ? p.category || 'custom' : 'ai', d = s.draft;
         if (d && !own && !protect && !p.excludeEquip.length) { const np = wf.adjustDuration(structuredClone(d), p.minutes); wf.setDraft(np); push('coach', ct(lang, 'duration', p.minutes, Math.round(np.estimate.totalMin)), planCard(np)); break; }
         const plan = wf.generate({ minutes: p.minutes, category: cat, muscles: cat === 'custom' ? p.muscles : [], excludeEquip: p.excludeEquip, protect });
-        showPlan(ct(lang, 'generate', T(plan.name), Math.round(plan.estimate.totalMin)), plan);
+        showPlan(ct(lang, 'generate', TN(plan.name), Math.round(plan.estimate.totalMin)), plan);
         break;
       }
       case 'time_which': push('coach', ct(lang, 'timeWhich'), null, true); break;
@@ -248,14 +265,15 @@ function run(text, p, lang, protect) {
         const ms = expandMuscles(p.muscles.length ? p.muscles : []);
         if (!ms.length) { push('coach', lang === 'id' ? 'Bagian mana yang pegal? Contoh: "kaki saya pegal".' : 'Which muscles are sore? For example: "my legs are sore".'); break; }
         store.update(st => { const r = st.recoveryInputs; if (!r.date || Date.now() - r.date > 36 * 3600000) r.soreness = {}; ms.forEach(m => r.soreness[m] = 2); r.date = Date.now(); });
-        const jp = justPlan({ ...wf.ctx(), lang });
+        const jp = justPlan(wf.ctx());
         push('coach', ct(lang, 'sore', legWords(p.muscles, lang)) + ct(lang, 'soreGen', T(jp.name)));
         break;
       }
       case 'weekly': {
+        if (isQuestion(text) && !isRequest(text)) { push('coach', ct(lang, 'noAnswer'), null, true); break; }
         const days = Math.min(6, Math.max(2, p.days || parseInt(s.profile.freq) || 4));
         const plan = generateWeek({ split: recommendedSplit(days), days });
-        push('coach', ct(lang, 'weekly', days, SPLITS[plan.split].name), { type: 'week', plan, state: 'pending' });
+        push('coach', ct(lang, 'weekly', days, T(SPLITS[plan.split].name)), { type: 'week', plan, state: 'pending' });
         break;
       }
       case 'help': push('coach', ct(lang, 'help')); break;
@@ -264,7 +282,20 @@ function run(text, p, lang, protect) {
   } catch (err) { console.error(err); push('coach', ct(lang, 'unknown')); }
 }
 
-const say = q => { handle(q); go(); scrollEnd(); if (undo) toast(T('Workout changed'), { a: undo, label: T('Undo') }); undo = null; };
+// A new plan took the place of another one: one tap brings the old one back.
+let oldDraft = null;
+on('draftUndo', () => { if (!oldDraft) return; wf.setDraft(oldDraft); oldDraft = null; store.update(st => st.chat.forEach(m => { if (m.card?.type === 'plan') m.card.live = false; })); toast(T('Your earlier plan is back')); go(); });
+const offerCard = id => S().chat.find(m => m.id === id && m.card?.type === 'offer' && m.card.state === 'pending')?.card;
+const closeOffer = id => store.update(st => { const m = st.chat.find(x => x.id === id); if (m) m.card.state = 'old'; });
+on('offerNo', el => { closeOffer(el.dataset.id); go(); });
+on('offerGo', el => {
+  const c = offerCard(el.dataset.id); if (!c) return; const before = S().draft; closeOffer(el.dataset.id);
+  const plan = c.prog ? wf.programme(c.prog, c.minutes) : wf.generate({ minutes: c.minutes, category: c.category, muscles: c.muscles || [], excludeEquip: c.excludeEquip || [] });
+  if (c.category === 'custom') { plan.name = c.name; wf.setDraft(plan); }
+  push('coach', ct(getLang(), 'generate', TN(plan.name), Math.round(plan.estimate.totalMin)), planCard(plan)); go(); scrollEnd();
+  if (before) { oldDraft = before; toast(T('Your earlier plan was replaced'), { a: 'draftUndo', label: T('Undo') }); }
+});
+const say = q => { const before = S().draft; handle(q); if (!undo && before && S().draft && S().draft.id !== before.id) { oldDraft = before; undo = 'draftUndo'; } go(); scrollEnd(); if (undo) toast(T('Workout changed'), { a: undo, label: T('Undo') }); undo = null; };
 on('ask', form => { const q = form.q.value.trim(); if (!q) return; form.q.value = ''; say(q); });
 on('askEx', el => say(el.dataset.t));
 on('clearChat', () => { store.update(st => { st.chat = []; }); go(); });

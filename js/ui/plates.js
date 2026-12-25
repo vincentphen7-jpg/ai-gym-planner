@@ -57,7 +57,7 @@ function out() {
   const r = ramp(), it = planOf(cur.mode)?.exercises.find(i => i.uid === cur.uid);
   h += `<h3>${T('Warm-up sets')}</h3>`;
   if (!r.length) return h + `<p class="mute">${T('This weight is light enough to start without warm-up sets.')}</p>`;
-  h += `<ul class="list">${r.map(s => { const w = round1(toDisplay(s.weight, u)); return `<li><b>${Math.round(w * 10) / 10} ${u} × ${s.targetReps}</b>${load ? `<span>${T('Each side')}: ${sideText(platesFor(w, b, plates()))}</span>` : ''}</li>`; }).join('')}</ul>`;
+  h += `<ul class="list">${r.map(s => { const w = round1(toDisplay(s.weight, u)); return `<li><b>${w} ${u} × ${s.targetReps}</b>${load ? `<span>${T('Each side')}: ${sideText(platesFor(w, b, plates()))}</span>` : ''}</li>`; }).join('')}</ul>`;
   const started = it?.sets.some(s => s.done), has = it?.sets.some(s => s.type === 'warmup');
   return h + (it && !started ? `<button class="btn full" data-a="plAdd">${has ? T('Update warm-up sets') : T('Add warm-up sets')}</button>` : '');
 }

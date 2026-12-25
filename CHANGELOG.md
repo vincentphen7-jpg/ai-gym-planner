@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.9.0
+The whole app in Indonesian or English, and the fixes from the 1.8.1 review.
+
+### Added
+- Everything follows the language: steps, breathing, mistakes and safety for all 236 exercises, reasons, notes, workout names, reports, the shared picture and the CSV file. A new phone set to Indonesian starts in Indonesian; the switch is at the top of Profile.
+- In Indonesian every exercise has a plain description under its gym name.
+- AI Coach answers more: training every day, food around training, water, no growth, belly fat, supplements, illness, machines or free weights, stretching.
+
+### Changed
+- AI Coach answers a question first. It makes or replaces a workout only when asked, and the earlier plan can be brought back.
+- Home gives one workout; other choices are one tap away under Workout.
+- Progress without workouts is one message. The summary says one thing about weekly sets, not one per muscle.
+
+### Fixed
+- Warm-up sets are called warm-ups, and a first weight is marked as an estimate.
+- Ticking a set without a weight asks first. 21.25 kg stays 21.25 kg.
+- Sheets take and return the focus; buttons are at least 44 px high; every screen has a heading.
+- Backup files are cleaned before they are used.
+
 ## 1.8.1
 The app icon follows the new colours: the same dumbbell on raspberry, with pink and blue plates.
 

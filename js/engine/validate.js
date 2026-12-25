@@ -1,4 +1,7 @@
 // Checks for stored data and backup files. Pure.
+import { CATEGORIES } from './generator.js';
+import { SPLITS } from './weekly.js';
+import { PROGRAMME } from '../data/programme.js';
 export const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const num = Number.isFinite, strs = l => Array.isArray(l) && l.every(x => typeof x === 'string');
 export const isPlan = p => isObj(p) && Array.isArray(p.exercises) && p.exercises.every(i => isObj(i) && typeof i.exId === 'string' && Array.isArray(i.sets) && i.sets.every(isObj));
@@ -27,11 +30,27 @@ export function countState(s) {
   return { ...Object.fromEntries(Object.keys(LISTS).map(k => [k, n(k)])), sets: done(s?.history), active: s?.active ? done([s.active]) + 1 : 0 };
 }
 
+// A backup is a file from outside, so it is cleaned before it is used. Only what a person types may hold < > or quotes: those texts are escaped when shown.
+const TYPED = new Set(['name', 'notes', 'note', 'injuryNote', 'text']);
+const KNOWN = { category: v => !!CATEGORIES[v], prog: v => !!PROGRAMME.days[v], split: v => !!SPLITS[v] };
+export function cleanInput(x, key = '', typed = false) {
+  if (typeof x === 'string') return typed || TYPED.has(key) ? x : x.replace(/[<>"`]/g, '');
+  if (Array.isArray(x)) return x.map(v => cleanInput(v, key, typed));
+  if (!isObj(x)) return x;
+  const out = {};
+  for (const [k, v] of Object.entries(x)) {
+    const name = k.replace(/[<>"'&`]/g, ''); if (name === '__proto__') continue;
+    if (KNOWN[k] && v != null && !KNOWN[k](v)) { if (k === 'category') out[k] = 'custom'; continue; }
+    out[name] = cleanInput(v, name, typed || key === 'exNotes');
+  }
+  return out;
+}
+
 // Reads a backup without changing anything. Throws if any part the app relies on is damaged.
 export function parseBackup(text, schema) {
   let obj;
   try { obj = JSON.parse(text); } catch { throw new Error('This file is damaged or incomplete.'); }
-  const d = isObj(obj) && isObj(obj.data) ? obj.data : obj;
+  const d = cleanInput(isObj(obj) && isObj(obj.data) ? obj.data : obj);
   if (!isObj(d) || !isObj(d.profile) || !isObj(d.settings) || !Array.isArray(d.history)) throw new Error('This is not a Gym Planner backup.');
   if (+d.schema > schema) throw new Error('This backup was made by a newer version of the app. Update the app first.');
   const ok = ['weight', 'age', 'height'].every(k => d.profile[k] == null || num(d.profile[k]))
@@ -41,7 +60,7 @@ export function parseBackup(text, schema) {
     && (d.weekPlan == null || (isObj(d.weekPlan) && typeof d.weekPlan.weekStart === 'string' && Array.isArray(d.weekPlan.sessions)));
   if (!ok) throw new Error('Part of this backup is damaged, so nothing was changed.');
   const ids = new Set(), history = d.history.filter(h => !ids.has(h.id) && ids.add(h.id)); // the same workout twice in one file
-  return { data: { ...d, history }, workouts: history.length, exportedAt: obj.exportedAt || null };
+  return { data: { ...d, history }, workouts: history.length, exportedAt: cleanInput(obj.exportedAt) || null };
 }
 
 // Two records of the same workout, also when an id was lost on the way.

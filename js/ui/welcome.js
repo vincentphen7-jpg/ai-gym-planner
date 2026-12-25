@@ -2,7 +2,7 @@
 // Opened again from Profile it shows what is already saved and only changes what you change.
 import * as store from '../store.js';
 import * as wf from '../workflow.js';
-import { T, EQUIP_LABEL, setLang } from '../i18n.js';
+import { T, EL, setLang } from '../i18n.js';
 import { esc, S, on, chips, units } from './common.js';
 import { EQUIPMENT } from '../data/exercises.js';
 import { toDisplay, fromDisplay } from '../engine/util.js';
@@ -42,7 +42,7 @@ function body() {
       <p class="lbl">${T('Usual session (min)')}</p>${pick('sessionMin', [...new Set([20, 30, 45, 60, 75, 90, p.sessionMin || 45])].sort((a, b) => a - b).map(v => [String(v), v]), String(p.sessionMin || 45))}`;
     case 3: { const g = store.activeGym(); return `${lead(T('Where do you train?'), T('Pick the closest one. Untick what it does not have. You can add more gyms in Profile.'))}
       <div class="stack-list">${s.gyms.map(x => `<button type="button" class="rowlink${x.id === g.id ? ' on' : ''}" data-a="wGym" data-id="${esc(x.id)}" aria-pressed="${x.id === g.id}"><div><b>${esc(T(x.name))}</b><p class="mute small">${T('{0} items', x.equipment.length + x.custom.length)}</p></div><span>${x.id === g.id ? '✓' : ''}</span></button>`).join('')}</div>
-      <details><summary>${T('Equipment at {0}', esc(T(g.name)))} ▾</summary><div class="eqgrid">${EQUIPMENT.map(e => `<label class="switch"><input type="checkbox" data-c="gymEq" data-id="${esc(g.id)}" data-e="${e}" ${g.equipment.includes(e) || e === 'bodyweight' ? 'checked' : ''} ${e === 'bodyweight' ? 'disabled' : ''}> ${esc(EQUIP_LABEL[e])}</label>`).join('')}</div></details>`; }
+      <details><summary>${T('Equipment at {0}', esc(T(g.name)))} ▾</summary><div class="eqgrid">${EQUIPMENT.map(e => `<label class="switch"><input type="checkbox" data-c="gymEq" data-id="${esc(g.id)}" data-e="${e}" ${g.equipment.includes(e) || e === 'bodyweight' ? 'checked' : ''} ${e === 'bodyweight' ? 'disabled' : ''}> ${esc(EL(e))}</label>`).join('')}</div></details>`; }
     case 4: { const on_ = PARTS.filter(k => p.injuries.includes(k)); return `${lead(T('Anything to protect?'), T('Tap body parts that hurt or need care. Workouts, warm-ups and stretches work around them. Nothing to protect? Just go on.'))}
       ${chips(PARTS.map(k => [k, T(LIMITS[k].label)]), { name: 'injuries', selected: on_, multi: true, action: 'pfInj' })}
       ${on_.map(k => `<div class="limrow"><p><b>${T(LIMITS[k].label)}</b></p>${chips([['full', T('Avoid completely')], ['light', T('Only the risky ones')]], { name: k, selected: levelOf(p, k), action: 'pfLevel' })}</div>`).join('')}

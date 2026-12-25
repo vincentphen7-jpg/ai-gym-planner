@@ -1,8 +1,8 @@
 import * as store from '../store.js';
 import * as wf from '../workflow.js';
-import { T, ML, EQUIP_LABEL } from '../i18n.js';
+import { T, TN, ML, MUSCLE_LABEL, locale } from '../i18n.js';
 import { thumb } from './demo.js';
-import { esc, S, on, W, wNum, ex, chips, modal, closeModal, toast, removed, $, $$, dateLabel } from './common.js';
+import { esc, S, on, W, wNum, ex, gymName, plain, plainLine, chips, modal, closeModal, toast, removed, $, $$, dateLabel } from './common.js';
 import { bodyMap } from './bodymap.js';
 import { DURATIONS, CATEGORIES, fam, alternatives, replaceInPlan, buildItem, mkSet, expandMuscles, limitedIds } from '../engine/generator.js';
 import { recoveryMap, STATUS_COLORS } from '../engine/recovery.js';
@@ -27,7 +27,7 @@ const open = new Set(); // expanded plan cards
 
 export function tabs(cur) {
   const t = [['workout', 'Generator'], ['plan', 'Plan'], ['programme', 'Programme'], ['week', 'Week'], ['library', 'Library'], ['templates', 'Templates']];
-  return `<nav class="seg">${t.map(([k, l]) => `<a href="#${k}" class="${cur === k ? 'on' : ''}">${T(l)}</a>`).join('')}</nav>`;
+  return `<h1 class="sr">${T(t.find(([k]) => k === cur)?.[1] || 'Workout')}</h1><nav class="seg" aria-label="${T('Workout')}">${t.map(([k, l]) => `<a href="#${k}"${cur === k ? ' class="on" aria-current="page"' : ''}>${T(l)}</a>`).join('')}</nav>`;
 }
 
 // ---------- generator ----------
@@ -37,7 +37,7 @@ export function renderGenerator() {
   const rec = recoveryMap(s.history, { custom: s.customExercises, inputs: s.recoveryInputs });
   const sel = new Set(expandMuscles(gen.muscles));
   return `${tabs('workout')}
-  <section class="card"><div class="hd"><h3>${T('Gym')}</h3><button class="gym" data-a="pickGym">${esc(store.activeGym().name)} ▾</button></div>
+  <section class="card"><div class="hd"><h3>${T('Gym')}</h3><button class="gym" data-a="pickGym">${esc(gymName())} ▾</button></div>
   <p class="lbl">${T('How long do you have?')}</p>
   ${chips([...DURATIONS.map(d => [d, d + ' ' + T('min')]), ['custom', T('Custom')]], { name: 'minutes', selected: gen.minutes === 'custom' ? 'custom' : minutes, action: 'genPick' })}
   ${gen.minutes === 'custom' ? `<label class="inline">${T('Minutes')} <input type="number" id="customMin" inputmode="numeric" min="5" max="240" value="${esc(gen.custom || 50)}" data-c="customMin"></label>` : ''}
@@ -68,11 +68,12 @@ on('genAvoid', el => { const v = el.dataset.v; gen.avoid = gen.avoid.includes(v)
 on('customMin', el => { gen.custom = el.value; });
 on('genCool', el => { gen.cooldown = el.checked; });
 on('goLimits', () => { go('profile'); setTimeout(() => $('#limits')?.scrollIntoView(), 80); });
+export const musclesName = ms => ms.map(m => MUSCLE_LABEL[m] || m).join(' & '); // stored in English, shown by TN()
 on('justPlan', () => { wf.generate({ minutes: genMinutes(), category: 'ai', excludeEquip: avoidList(), cooldownOn: gen.cooldown ?? undefined }); go('plan'); });
 on('genGo', () => {
   if (gen.category === 'custom' && !gen.muscles.length) { toast(T('Pick at least one muscle, or use Just plan my workout')); return; }
   const plan = wf.generate({ minutes: genMinutes(), category: gen.category, muscles: gen.category === 'custom' ? gen.muscles : [], excludeEquip: avoidList(), cooldownOn: gen.cooldown ?? undefined });
-  if (gen.category === 'custom') { plan.name = gen.muscles.map(ML).join(' & '); wf.setDraft(plan); }
+  if (gen.category === 'custom') { plan.name = musclesName(gen.muscles); wf.setDraft(plan); }
   go('plan');
 });
 // Tap on body map regions (generator only)
@@ -86,9 +87,9 @@ document.addEventListener('click', e => {
 
 export function gymPicker() {
   const s = S();
-  modal(`<h2>${T('Gym')}</h2><div class="stack-list">${s.gyms.map(g => `<button class="rowlink${g.id === s.profile.activeGymId ? ' on' : ''}" data-a="setGym" data-id="${g.id}"><div><b>${esc(g.name)}</b><p class="mute small">${g.equipment.length} ${T('Equipment').toLowerCase()}</p></div><span>${g.id === s.profile.activeGymId ? '✓' : ''}</span></button>`).join('')}</div><a class="btn ghost full" href="#profile" data-a="closeModal">${T('My gyms')} →</a>`);
+  modal(`<h2>${T('Gym')}</h2><div class="stack-list">${s.gyms.map(g => `<button class="rowlink${g.id === s.profile.activeGymId ? ' on' : ''}" data-a="setGym" data-id="${g.id}"><div><b>${esc(TN(g.name))}</b><p class="mute small">${T('{0} items', g.equipment.length + g.custom.length)}</p></div><span>${g.id === s.profile.activeGymId ? '✓' : ''}</span></button>`).join('')}</div><a class="btn ghost full" href="#profile" data-a="closeModal">${T('My gyms')} →</a>`);
 }
-on('setGym', el => { store.update(st => { st.profile.activeGymId = el.dataset.id; }); closeModal(); toast(store.activeGym().name); });
+on('setGym', el => { store.update(st => { st.profile.activeGymId = el.dataset.id; }); closeModal(); toast(gymName()); go(); });
 
 // ---------- plan editor ----------
 function planOf(mode) { return mode === 'active' ? S().active : S().draft; }
@@ -106,10 +107,10 @@ export function renderPlan() {
   const over = est.totalMin > p.minutes * 1.05;
   return `${tabs('plan')}
   <section class="card plan-head">
-    <input class="title-in" value="${esc(T(p.name))}" data-c="planName" aria-label="${T('Name')}">
+    <input class="title-in" value="${esc(TN(p.name))}" data-c="planName" aria-label="${T('Name')}">
     <div class="kpis"><div><b class="${over ? 'warn' : ''}">${Math.round(est.totalMin)}</b><span>${T('min')} / ${p.minutes}</span></div><div><b>${p.exercises.filter(i => !i.skipped).length}</b><span>${T('Exercises')}</span></div><div><b>${p.exercises.reduce((a, i) => a + (i.skipped ? 0 : i.sets.filter(x => x.type !== 'warmup').length), 0)}</b><span>${T('sets')}</span></div><div><b>~${Math.round(cal.total)}</b><span>${T('kcal')}*</span></div></div>
     <p class="mute small">${T('Warm-up')} ${Math.round(est.warmMin)}' · ${T('Working')} ${Math.round(est.workMin)}' · ${T('Rest')} ${Math.round(est.restMin)}' · ${T('transitions')} ${Math.round(est.transMin)}'${p.cooldownOn ? ` · ${T('Cooldown')} ${Math.round(est.coolMin)}'` : ''}</p>
-    <p class="mute small">${p.muscles.map(ML).join(' · ')} · ${esc(store.activeGym().name)}</p>
+    <p class="mute small">${p.muscles.map(ML).join(' · ')} · ${esc(gymName())}</p>
     ${(p.notes || []).map(n => `<p class="note">${esc(T(n))}</p>`).join('')}
     ${p.protect?.injuries.some(k => !S().profile.injuries.includes(k)) ? `<p class="note">🛡 ${T('Protected in this workout only: {0}.', p.protect.injuries.filter(k => !S().profile.injuries.includes(k)).map(k => T(LIMITS[k].label)).join(', '))}</p>` : ''}
     ${blockedIn(p).length ? `<div class="note warnnote"><p>⚠ ${T('{0} exercises in this plan use a body part you limited.', blockedIn(p).length)}</p><button class="btn small" data-a="swapLimited">${T('Swap or remove them')}</button></div>` : ''}
@@ -158,10 +159,13 @@ function setSummary(it) {
   const work = it.sets.filter(s => s.type !== 'warmup');
   const e = ex(it.exId);
   const w = work[0]?.weight;
-  const unit = e?.load === 'cardio' ? ' min' : e?.load === 'time' ? ' s' : '';
+  const unit = e?.load === 'cardio' ? ' ' + T('min') : e?.load === 'time' ? ' ' + T('sec') : '';
   const wl = e?.load === 'abw' ? `${T('assist')} ${W(w)}` : e?.load === 'wbw' ? (+w ? `+${W(w)}` : T('bodyweight')) : (w !== '' && w != null && e?.load !== 'bw' && e?.load !== 'band') ? W(w) : (e?.load === 'band' ? T('band') : e?.load === 'bw' ? T('bodyweight') : '');
   return `${work.length} × ${it.repMin === it.repMax ? it.repMin : it.repMin + '–' + it.repMax}${unit}${wl ? ' · ' + wl : ''}`;
 }
+
+// The app has never seen this person do the exercise, so its weight is a careful guess.
+export const isGuess = it => it.rec?.action === 'new' && !it.sets.some(s => s.done && s.type !== 'warmup') && it.sets.some(s => s.type !== 'warmup' && +s.weight > 0);
 
 export function planCard(it, i, p, mode) {
   const e = ex(it.exId); if (!e) return '';
@@ -175,10 +179,10 @@ export function planCard(it, i, p, mode) {
       <button class="handle" aria-label="${T('Drag to reorder')}" data-drag="${it.uid}">⋮⋮</button>
       <button class="thumbbtn" data-a="info" data-id="${e.id}" aria-label="${T('How to do it')}: ${esc(e.name)}">${thumb(e.id)}</button>
       <button class="pc-main" data-a="toggleCard" data-uid="${it.uid}">
-        <b>${esc(e.name)}</b>
+        <b>${esc(e.name)}</b>${plainLine(e)}
         <span class="mute small">${e.primary.map(ML).join(', ')}${e.secondary.length ? ' · ' + e.secondary.slice(0, 3).map(ML).join(', ') : ''}</span>
-        <span class="pc-sum">${setSummary(it)} · ${T('Rest')} ${it.rest}s${est ? ` · ~${Math.round(est / 60)}'` : ''}${mode === 'active' ? ` · ${done}/${it.sets.length}` : ''}</span>
-        <span class="tags">${S().exNotes[it.exId] ? `<i class="tag">📌 ${esc(S().exNotes[it.exId])}</i>` : ''}${limitedIds(wf.profileFor(p), S().customExercises).has(it.exId) ? `<i class="tag warn">⚠ ${T('Not advised with your limitation')}</i>` : ''}${it.supersetId ? `<i class="tag">${T('Superset')}</i>` : ''}${it.dropSet ? `<i class="tag">${T('Drop set')}</i>` : ''}${it.skipped ? `<i class="tag">${T('Skip')}</i>` : ''}${rec.action === 'increase' && rec.suggestedWeight ? '<i class="tag lime">↑</i>' : ''}${e.mech === 'c' ? `<i class="tag dim">${T('compound')}</i>` : ''}</span>
+        <span class="pc-sum">${setSummary(it)} · ${T('Rest')} ${it.rest} ${T('sec')}${est ? ` · ~${Math.round(est / 60)}'` : ''}${mode === 'active' ? ` · ${done}/${it.sets.length}` : ''}</span>
+        <span class="tags">${S().exNotes[it.exId] ? `<i class="tag">📌 ${esc(S().exNotes[it.exId])}</i>` : ''}${limitedIds(wf.profileFor(p), S().customExercises).has(it.exId) ? `<i class="tag warn">⚠ ${T('Not advised with your limitation')}</i>` : ''}${it.supersetId ? `<i class="tag">${T('Superset')}</i>` : ''}${it.dropSet ? `<i class="tag">${T('Drop set')}</i>` : ''}${it.skipped ? `<i class="tag">${T('Skip')}</i>` : ''}${rec.action === 'increase' && rec.suggestedWeight ? '<i class="tag lime">↑</i>' : ''}${isGuess(it) ? `<i class="tag">≈ ${T('Estimated weight')}</i>` : ''}${e.mech === 'c' ? `<i class="tag dim">${T('compound')}</i>` : ''}</span>
       </button>
       <div class="updown"><button data-a="move" data-uid="${it.uid}" data-d="-1" data-mode="${mode}" aria-label="${T('Move up')}">▲</button><button data-a="move" data-uid="${it.uid}" data-d="1" data-mode="${mode}" aria-label="${T('Move down')}">▼</button></div>
     </div>
@@ -188,19 +192,19 @@ export function planCard(it, i, p, mode) {
       ${rec.suggestedWeight ? `<button class="btn small" data-a="acceptW" data-uid="${it.uid}" data-mode="${mode}">${T('Accept')} ${W(rec.suggestedWeight)}</button>` : ''}</details>
       <table class="sets-t"><thead><tr><th>#</th><th>${T('Type')}</th><th>${T('Weight')}</th><th>${T('Target')}</th><th></th></tr></thead><tbody>
       ${it.sets.map((s, k) => `<tr class="${s.done ? 'done' : ''}"><td>${k + 1}</td><td><select data-c="setType" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" ${s.done ? 'disabled' : ''}>${SET_TYPES.map(([t, l]) => `<option value="${t}" ${s.type === t ? 'selected' : ''}>${T(l)}</option>`).join('')}</select></td>
-        <td><input type="number" inputmode="decimal" step="0.5" value="${wNum(s.weight)}" data-c="setW" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" ${s.done ? 'disabled' : ''} aria-label="${T('Weight')}"></td>
+        <td><input type="number" inputmode="decimal" step="any" value="${wNum(s.weight)}" data-c="setW" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" ${s.done ? 'disabled' : ''} aria-label="${T('Weight')}"></td>
         <td><input type="number" inputmode="numeric" value="${esc(s.targetReps)}" data-c="setR" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" ${s.done ? 'disabled' : ''} aria-label="${T('Target')}"></td>
         <td>${s.done ? '✓' : `<button class="mini" data-a="delSet" data-uid="${it.uid}" data-k="${k}" data-mode="${mode}" aria-label="${T('Remove set')}">−</button>`}</td></tr>`).join('')}
       </tbody></table>
       <div class="row wrap"><button class="btn small ghost" data-a="addSet" data-uid="${it.uid}" data-mode="${mode}">+ ${T('Add set')}</button>
-        <label class="inline">${T('Rest')} <input type="number" inputmode="numeric" step="15" value="${it.rest}" data-c="setRest" data-uid="${it.uid}" data-mode="${mode}"> s</label></div>
+        <label class="inline">${T('Rest')} <input type="number" inputmode="numeric" step="15" value="${it.rest}" data-c="setRest" data-uid="${it.uid}" data-mode="${mode}"> ${T('sec')}</label></div>
       <div class="row wrap actions">
         <button class="btn small" data-a="replace" data-uid="${it.uid}" data-mode="${mode}">⇄ ${T('Replace')}</button>
         <button class="btn small ghost" data-a="skip" data-uid="${it.uid}" data-mode="${mode}">${it.skipped ? T('Unskip') : T('Skip')}</button>
         <button class="btn small ghost" data-a="superset" data-uid="${it.uid}" data-mode="${mode}">${it.supersetId ? T('Unlink superset') : T('Superset with next')}</button>
         <button class="btn small ghost${it.dropSet ? ' on' : ''}" data-a="dropset" data-uid="${it.uid}" data-mode="${mode}">${T('Drop set')}${it.dropSet ? ' ✓' : ''}</button>
         ${canLoad(e) ? `<button class="btn small ghost" data-a="plates" data-uid="${it.uid}" data-mode="${mode}">${T('Plates & warm-up')}</button>` : ''}
-        <button class="btn small ghost" data-a="info" data-id="${e.id}">ⓘ</button>
+        <button class="btn small ghost" data-a="info" data-id="${e.id}">${T('How to do it')}</button>
         ${done ? '' : `<button class="btn small danger" data-a="removeEx" data-uid="${it.uid}" data-mode="${mode}">${T('Remove')}</button>`}
       </div></div>` : ''}
   </li>`;
@@ -277,10 +281,10 @@ export function openReplace(uidv, mode, reason = null) {
   rep = { uid: uidv, mode, reason, remember: rep?.remember ?? false };
   const e = ex(it.exId);
   const alts = reason ? alternatives(it.exId, reason, wf.planCtx(p)) : [];
-  modal(`<h2>${T('Replace exercise')}</h2><p class="mute">${esc(e.name)}</p>
+  modal(`<h2>${T('Replace exercise')}</h2><p class="mute">${esc(e.name)}</p>${plainLine(e)}
     <p class="lbl">${T('Why are you replacing it?')}</p>
     ${chips(REASONS.map(([k, l]) => [k, T(l)]), { name: 'reason', selected: reason, action: 'repReason' })}
-    ${reason ? `<p class="lbl">${T('Suggested alternatives')}</p>${alts.length ? `<div class="stack-list">${alts.map(a => `<button class="rowlink" data-a="repPick" data-id="${a.ex.id}">${thumb(a.ex.id)}<div><b>${esc(a.ex.name)}</b><p class="mute small">${esc(a.note.split(' · ').map(x => T(x)).join(' · '))} · ${a.ex.primary.map(ML).join(', ')}</p></div><span>›</span></button>`).join('')}</div>` : `<p class="mute">${T("No suitable alternative with this gym's equipment.")}</p>`}
+    ${reason ? `<p class="lbl">${T('Suggested alternatives')}</p>${alts.length ? `<div class="stack-list">${alts.map(a => `<button class="rowlink" data-a="repPick" data-id="${a.ex.id}">${thumb(a.ex.id)}<div><b>${esc(a.ex.name)}</b>${plainLine(a.ex)}<p class="mute small">${esc(a.note.split(' · ').map(x => T(x)).join(' · '))} · ${a.ex.primary.map(ML).join(', ')}</p></div><span>›</span></button>`).join('')}</div>` : `<p class="mute">${T("No suitable alternative with this gym's equipment.")}</p>`}
     ${LASTING.includes(reason) ? `<label class="switch"><input type="checkbox" data-c="repRemember" ${rep.remember ? 'checked' : ''}> ${T('Remember my preference')}</label>`
       : `<p class="mute small">${T(reason === 'equipment' ? 'It is left out for the rest of this workout only. Your gym list does not change.' : 'Only this exercise changes. The machine can still be picked later.')}</p>`}
     ${reason === 'discomfort' ? `<p class="note">${T('Stop this exercise if it hurts. Do not train through pain.')} <a href="#profile" data-a="goLimits">${T('Protect a body part')}</a></p>` : ''}` : ''}`);
@@ -305,14 +309,14 @@ on('repPick', el => {
 let addMode = 'draft', addQ = '';
 export function openAdd(mode) {
   addMode = mode;
-  modal(`<h2>${T('Add exercise')}</h2><input type="search" id="addQ" placeholder="${T('Search exercises')}" value="${esc(addQ)}" data-i="addSearch" autocomplete="off"><div class="stack-list" id="addList">${addResults()}</div>`, { wide: true });
+  modal(`<h2>${T('Add exercise')}</h2><input type="search" id="addQ" aria-label="${T('Search exercises')}" placeholder="${T('Search exercises')}" value="${esc(addQ)}" data-i="addSearch" autocomplete="off"><div class="stack-list" id="addList">${addResults()}</div>`, { wide: true });
   setTimeout(() => $('#addQ')?.focus(), 50);
 }
 function addResults() {
   const s = S(); const eq = gymEquipSet(store.activeGym()); const q = addQ.toLowerCase();
   const bad = limitedIds(wf.profileFor(planOf(addMode)), s.customExercises);
-  return allExercises(s.customExercises).filter(e => canDo(e, eq) && (!q || e.name.toLowerCase().includes(q) || e.primary.some(m => m.includes(q) || ML(m).toLowerCase().includes(q)))).slice(0, 40)
-    .map(e => `<button class="rowlink" data-a="addPick" data-id="${e.id}">${thumb(e.id)}<div><b>${esc(e.name)}</b><p class="mute small">${e.primary.map(ML).join(', ')}${bad.has(e.id) ? ` · <span class="warn">⚠ ${T('Not advised with your limitation')}</span>` : ''}</p></div><span>+</span></button>`).join('') || `<p class="mute">${T('No matches')}</p>`;
+  return allExercises(s.customExercises).filter(e => canDo(e, eq) && (!q || e.name.toLowerCase().includes(q) || plain(e).toLowerCase().includes(q) || e.primary.some(m => m.includes(q) || ML(m).toLowerCase().includes(q)))).slice(0, 40)
+    .map(e => `<button class="rowlink" data-a="addPick" data-id="${e.id}">${thumb(e.id)}<div><b>${esc(e.name)}</b>${plainLine(e)}<p class="mute small">${e.primary.map(ML).join(', ')}${bad.has(e.id) ? ` · <span class="warn">⚠ ${T('Not advised with your limitation')}</span>` : ''}</p></div><span>+</span></button>`).join('') || `<p class="mute">${T('No matches')}</p>`;
 }
 on('addEx', el => openAdd(el.dataset.mode));
 on('addSearch', el => { addQ = el.value; $('#addList').innerHTML = addResults(); });
@@ -338,10 +342,10 @@ export function renderWeek() {
   const list = (pl, editable) => `<ul class="wlist">${pl.sessions.map(x => `<li class="${x.status}${x.date === today ? ' today' : ''}"><div><b>${esc(dateLabel(parseLocalDate(x.date)))}</b><span>${esc(T(sessionName(x)))}${x.moved ? ' · ' + T('moved') : ''}</span></div><span class="st">${T(x.status)}</span>${editable && x.status === 'planned' && x.date === today ? `<button class="btn small" data-a="weekStart" data-cat="${x.category}" data-prog="${x.prog || ''}">${T('Start')}</button>` : ''}</li>`).join('')}</ul>`;
   return `${tabs('week')}
   <section class="card"><h3>${T('Generate week')}</h3>
-    <p class="lbl">${T('Training days')}</p>${chips([2, 3, 4, 5, 6].map(d => [d, d + 'x']), { name: 'days', selected: days, action: 'wkPick' })}
-    <p class="lbl">${T('Split')}</p>${chips(Object.entries(SPLITS).filter(([k]) => k !== 'custom' && k !== 'programme').map(([k, v]) => [k, v.name]), { name: 'split', selected: split, action: 'wkPick' })}
+    <p class="lbl">${T('Training days')}</p>${chips([2, 3, 4, 5, 6].map(d => [d, d + '×']), { name: 'days', selected: days, action: 'wkPick' })}
+    <p class="lbl">${T('Split')}</p>${chips(Object.entries(SPLITS).filter(([k]) => k !== 'custom' && k !== 'programme').map(([k, v]) => [k, T(v.name)]), { name: 'split', selected: split, action: 'wkPick' })}
     <button class="btn full" data-a="wkGen">${T('Generate week')}</button>
-    ${wk.preview ? `<div class="preview"><p class="lbl">${T('Preview')} · ${esc(SPLITS[wk.preview.split].name)}</p>${list(wk.preview, false)}${wk.preview.warnings.map(w => `<p class="note">${esc(T(w))}</p>`).join('')}<div class="row"><button class="btn" data-a="wkSave">${T('Confirm')}</button><button class="btn ghost" data-a="wkCancel">${T('Cancel')}</button></div></div>` : ''}
+    ${wk.preview ? `<div class="preview"><p class="lbl">${T('Preview')} · ${esc(T(SPLITS[wk.preview.split].name))}</p>${list(wk.preview, false)}${wk.preview.warnings.map(w => `<p class="note">${esc(T(w))}</p>`).join('')}<div class="row"><button class="btn" data-a="wkSave">${T('Confirm')}</button><button class="btn ghost" data-a="wkCancel">${T('Cancel')}</button></div></div>` : ''}
   </section>
   ${plan ? `<section class="card"><div class="hd"><h3>${T('This week')} · ${esc(T(SPLITS[plan.split]?.name || ''))}</h3><button class="btn small ghost" data-a="wkClear">${T('Delete')}</button></div>${syncNotes.map(n => `<p class="note">${esc(T(n))}</p>`).join('')}${list(plan, true)}<p class="mute small">${T('This plan repeats every week until you change it.')}</p></section>` : ''}`;
 }
@@ -359,8 +363,8 @@ export function renderProgramme() {
   const s = S(), wkN = programmeWeek(s.history), following = s.weekPlan?.split === 'programme';
   const hasExtra = following && s.weekPlan.pattern?.some(p => p.prog === 'extra');
   const bad = limitedIds(s.profile, s.customExercises);
-  const dayName = d => new Date(2024, 0, 1 + d).toLocaleDateString(s.settings.lang === 'id' ? 'id-ID' : 'en-GB', { weekday: 'long' });
-  const line = (i, long) => `<li class="${bad.has(i.id) ? 'mute' : ''}"><button class="exline" data-a="info" data-id="${i.id}">${thumb(i.id)}<span><b>${esc(ex(i.id).name)}</b><br>${i.id === 'bike' ? `10 ${T('min')}` : `${i.sets} × ${i.repMin === i.repMax ? i.repMin : i.repMin + '–' + i.repMax}`}${i.ss ? ` · ${T('Superset')}` : ''}${long ? ` <i class="tag">60 ${T('min')}</i>` : ''}${bad.has(i.id) ? ` · ${T('left out: limitation')}` : ''}</span></button></li>`;
+  const dayName = d => new Date(2024, 0, 1 + d).toLocaleDateString(locale(), { weekday: 'long' });
+  const line = (i, long) => `<li class="${bad.has(i.id) ? 'mute' : ''}"><button class="exline" data-a="info" data-id="${i.id}">${thumb(i.id)}<span><b>${esc(ex(i.id).name)}</b>${plainLine(ex(i.id))}<br>${i.id === 'bike' ? `10 ${T('min')}` : `${i.sets} × ${i.repMin === i.repMax ? i.repMin : i.repMin + '–' + i.repMax}`}${i.ss ? ` · ${T('Superset')}` : ''}${long ? ` <i class="tag">60 ${T('min')}</i>` : ''}${bad.has(i.id) ? ` · ${T('left out: limitation')}` : ''}</span></button></li>`;
   return `${tabs('programme')}
   <section class="card"><h2>${T('Upper/Lower programme')}</h2><p class="mute">${T('Four days a week, each with a 30 and a 60 minute version. Week {0}.', wkN)}</p>
     ${wkN <= 2 ? `<p class="note">${T('Weeks 1 and 2 use 2 easy sets per exercise. The full sets below start in week 3.')}</p>` : ''}
@@ -381,9 +385,9 @@ on('progStop', () => { store.update(st => { st.weekPlan = null; }); go(); });
 // ---------- templates ----------
 export function renderTemplates() {
   const t = S().templates;
-  return `${tabs('templates')}<section class="card">${t.length ? `<ul class="tlist">${t.map(x => `<li><div><b>${esc(T(x.name))}</b><p class="mute small">${x.exercises.length} ${T('Exercises')} · ${x.minutes} ${T('min')} · ${esc(dateLabel(x.savedAt))}</p></div><div class="row"><button class="btn small" data-a="tplStart" data-id="${x.id}">${T('Start')}</button><button class="btn small ghost" data-a="tplLoad" data-id="${x.id}">${T('Edit')}</button><button class="btn small danger" data-a="tplDel" data-id="${x.id}">×</button></div></li>`).join('')}</ul>` : `<p class="mute">${T('Save a plan as a template to reuse it here.')}</p>`}</section>`;
+  return `${tabs('templates')}<section class="card">${t.length ? `<ul class="tlist">${t.map(x => `<li><div><b>${esc(TN(x.name))}</b><p class="mute small">${x.exercises.length} ${T('Exercises')} · ${x.minutes} ${T('min')} · ${esc(dateLabel(x.savedAt))}</p></div><div class="row"><button class="btn small" data-a="tplStart" data-id="${x.id}">${T('Start')}</button><button class="btn small ghost" data-a="tplLoad" data-id="${x.id}">${T('Edit')}</button><button class="btn small danger" data-a="tplDel" data-id="${x.id}" aria-label="${T('Delete')}: ${esc(TN(x.name))}">×</button></div></li>`).join('')}</ul>` : `<p class="mute">${T('Save a plan as a template to reuse it here.')}</p>`}</section>`;
 }
 const tpl = id => S().templates.find(x => x.id === id);
 on('tplStart', el => { const p = wf.repeatSession(tpl(el.dataset.id)); if (blockedIn(p).length) { wf.setDraft(p); go('plan'); return; } begin(() => p); });
 on('tplLoad', el => { wf.setDraft(wf.repeatSession(tpl(el.dataset.id))); go('plan'); });
-on('tplDel', el => { const i = S().templates.findIndex(x => x.id === el.dataset.id), t = S().templates[i]; if (!t) return; store.update(st => { st.templates = st.templates.filter(x => x.id !== t.id); }); go(); removed(T('{0} deleted', T(t.name)), () => store.update(st => { st.templates.splice(i, 0, t); })); });
+on('tplDel', el => { const i = S().templates.findIndex(x => x.id === el.dataset.id), t = S().templates[i]; if (!t) return; store.update(st => { st.templates = st.templates.filter(x => x.id !== t.id); }); go(); removed(T('{0} deleted', TN(t.name)), () => store.update(st => { st.templates.splice(i, 0, t); })); });

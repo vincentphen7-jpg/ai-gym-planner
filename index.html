@@ -21,9 +21,10 @@
 <script src="js/first-paint.js"></script>
 </head>
 <body>
-<main id="main" aria-live="polite"><p class="boot">Loading your coach…</p></main>
-<nav id="nav" class="bottom" aria-label="Main"></nav>
-<noscript><p class="boot">This app needs JavaScript.</p></noscript>
+<main id="main" tabindex="-1"><p class="boot">Loading your coach…</p></main>
+<nav id="nav" class="bottom" aria-label="Main menu"></nav>
+<div id="toast" role="status"></div>
+<noscript><p class="boot">This app needs JavaScript.<br><span lang="id">Aplikasi ini butuh JavaScript.</span></p></noscript>
 <script src="js/boot-check.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

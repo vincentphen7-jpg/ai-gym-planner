@@ -9,6 +9,7 @@ import * as idb from './idb.js';
 import { LISTS, repairValues, countState, isActive, isObj, isPlan, mergeStates, parseBackup as parse } from './engine/validate.js';
 import { itemStatus } from './engine/work.js';
 import { VERSION } from './version.js';
+import { T, TN, deviceLang, getLang } from './i18n.js';
 
 const KEY = 'gymplanner.v1';
 const SCHEMA = 2; // 2: safety copy in IndexedDB, warm-up and cooldown as done, `rev` counter. Older versions can still read it.
@@ -24,7 +25,7 @@ export function defaultState() {
       injuries: [], limitLevel: {}, injuryNote: '', setup: false, preferred: [], disliked: [],
       sessionMin: 45, activeGymId: main.id, defaultRest: null, restFor: {}, // exercise id → own rest in seconds
     },
-    settings: { lang: 'en', units: 'kg', theme: 'light', look: 2, sound: true, vibrate: true, steps: [-5, -2.5, -1, 1, 2.5, 5], autoRest: true, restNotify: false, bigStep: null, cooldown: null, backupDays: 14, bar: null, plates: null },
+    settings: { lang: deviceLang(), units: 'kg', theme: 'light', look: 2, sound: true, vibrate: true, steps: [-5, -2.5, -1, 1, 2.5, 5], autoRest: true, restNotify: false, bigStep: null, cooldown: null, backupDays: 14, bar: null, plates: null },
     gyms: [
       main,
       { id: 'gym_office', name: 'Office Gym', equipment: ['dumbbells', 'adj_bench', 'cable', 'cardio', 'bands', 'pullup_bar', 'bodyweight'], custom: [] },
@@ -212,7 +213,7 @@ export function subscribe(f) { subs.add(f); return () => subs.delete(f); }
 export function replaceAll(s) { state = migrate(s); save(true); mirror(); subs.forEach(f => f(state)); }
 // Deletes everything on this device, the safety copy and restore points too.
 export async function reset() {
-  state = defaultState(); compact = locked = false; copied = new Map(); firstRaw = null; health.notices = [];
+  const { lang } = state.settings; state = defaultState(); state.settings.lang = lang; compact = locked = false; // starting over is no reason to change the language copied = new Map(); firstRaw = null; health.notices = [];
   try { for (const k of [KEY, KEY + '.damaged', KEY + '.before-1.6', 'gymplanner.theme']) localStorage.removeItem(k); } catch {}
   save(true); subs.forEach(f => f(state)); await copying; await idb.clear(); await mirror();
 }
@@ -292,11 +293,12 @@ export function backupDue(now = Date.now()) {
   // Never backed up: ask after 3 workouts, or once the period has passed.
   return now - since >= days * 86400000 || (!b.lastAt && fresh >= 3) ? { fresh, never: !b.lastAt, days: Math.floor((now - since) / 86400000) } : null;
 }
+const CSV_ID = { date: 'tanggal', workout: 'latihan', exercise: 'gerakan', type: 'tipe', weight_kg: 'beban_kg', target_reps: 'target_repetisi', reps: 'repetisi', rest_s: 'istirahat_dtk', duration_s: 'durasi_dtk', completed: 'selesai', exercise_status: 'status_gerakan', warmup: 'pemanasan', working: 'kerja', drop: 'drop', failure: 'gagal', backoff: 'back-off', skipped: 'dilewati', partial: 'sebagian', swapped: 'diganti', replaced: 'diganti', planned: 'terjadwal', pending: 'belum' };
 export function exportCSV(getName) {
-  const rows = [['date', 'workout', 'exercise', 'set', 'type', 'weight_kg', 'target_reps', 'reps', 'rpe', 'rir', 'rest_s', 'duration_s', 'completed', 'exercise_status']];
+  const id = getLang() === 'id', word = x => id ? CSV_ID[x] || x : x, rows = [['date', 'workout', 'exercise', 'set', 'type', 'weight_kg', 'target_reps', 'reps', 'rpe', 'rir', 'rest_s', 'duration_s', 'completed', 'exercise_status'].map(word)];
   for (const h of state.history) {
     const date = new Date(h.startedAt).toISOString();
-    for (const it of h.exercises) for (const s of it.sets) rows.push([date, h.name, getName(it.exId) || it.name, s.n, s.type, s.weight, s.targetReps, s.reps, s.rpe, s.rir, s.restTaken || '', s.duration || '', s.done ? 1 : 0, itemStatus(it)]);
+    for (const it of h.exercises) for (const s of it.sets) rows.push([date, TN(h.name), getName(it.exId) || it.name, s.n, word(s.type), s.weight, s.targetReps, s.reps, s.rpe, s.rir, s.restTaken || '', s.duration || '', s.done ? 1 : 0, word(itemStatus(it))]);
   }
   return rows.map(r => r.map(v => { let x = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t]/.test(x)) x = "'" + x; /* a spreadsheet must not run it */ return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(',')).join('\n');
 }
