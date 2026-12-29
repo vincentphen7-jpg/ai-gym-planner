@@ -1,4 +1,5 @@
 // Checks for version 1.1. Run like scenarios.mjs. Dates are fixed so week logic is repeatable.
+import { openPage } from './pages.mjs';
 import { chromium } from 'playwright';
 import fs from 'fs';
 const URL = process.env.APP_URL || 'http://localhost:8080/index.html', SHOTS = process.env.SHOTS;
@@ -10,7 +11,7 @@ const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m
 const res = []; const ok = (n, c, i = '') => res.push([c ? 'PASS' : 'FAIL', n, typeof i === 'string' ? i : JSON.stringify(i)]);
 const S = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__gym.store.get())));
 const tick = ms => p.clock.runFor(ms);
-const click = async s => { await p.locator(s).first().click(); await tick(100); };
+const click = async s => { await openPage(p, s); await p.locator(s).first().click(); await tick(100); };
 const hash = async h => { await p.evaluate(h => { location.hash = h; }, h); await p.waitForTimeout(60); await tick(100); };
 const shot = async n => { if (SHOTS) { await tick(4000); await p.waitForTimeout(350); await p.screenshot({ path: `${SHOTS}/${n}.png` }); } };
 const test = async (n, f) => { try { await f(); } catch (e) { ok(n, false, 'threw: ' + e.message.split('\n')[0]); await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); } };
@@ -47,7 +48,7 @@ await test('rest', async () => {
   ok('Alerts on another tab when rest ends', !(await S()).active.rest && (await p.locator('#restbar').count()) === 0 && (await p.locator('#toast').textContent()).includes('Rest is over'));
   await hash('active'); ok('Typing kept while the timer ran out', await p.locator('.now input').nth(1).inputValue() === '7'); });
 await test('notes', async () => {
-  await p.fill('[data-c=exSetup]', 'seat 4'); await p.locator('[data-c=exSetup]').blur();
+  await openPage(p, '[data-c=exSetup]'); await p.fill('[data-c=exSetup]', 'seat 4'); await p.locator('[data-c=exSetup]').blur();
   await click('[data-a=plates]'); await p.fill('#plTotal', '40'); await shot('warmup'); await click('.x'); });
 await test('idle end', async () => {
   const last = (await S()).active.lastDoneAt; await tick(1000); await p.clock.fastForward(14 * 3600000); await tick(500);

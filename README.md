@@ -57,10 +57,12 @@ Need Node 22 and Playwright with Chromium. The browser tests expect the folder o
 | `i18n.mjs` | every text exists in Indonesian (no browser) |
 | `v16.mjs` | the 28 functional checks, migration from 1.0, damaged data |
 | `v16-offline.mjs` | offline, updates, full storage; `OLD=<folder of an older release>` adds the update from it |
+| `pages.mjs` | helper: opens the workout page a control is on |
 | `v16-layout.mjs` | seven screen sizes, both languages; `WIDTHS=320,390` picks some; `SHOTS=<folder>` saves screenshots |
 | `v17-engine.mjs` | comparing sessions, weeks on target, own rest times, limits on numbers (no browser) |
 | `v17.mjs` | everything new in 1.7; `CHROME=<path to a full Chrome>` adds the rest message |
 | `v19.mjs` | what 1.9 fixed: first weights, coach questions, focus, button sizes, hostile backups |
+| `v110.mjs` | drop sets: logging, undo, planned ones, adding one afterwards, what they count for; `SHOTS=<folder>` saves screenshots |
 | `v19-lang.mjs` | opens every screen and presses every kind of button in both languages, lists text that did not change |
 | `scenarios.mjs`, `v11`–`v15.mjs` | everything from earlier versions |
 

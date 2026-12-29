@@ -2,9 +2,9 @@
 import { getExercise, isCardio } from '../data/exercises.js';
 import { capsFor, cooldownFor, eligible, gymEquipSet, warmupFor, fam, finishPlan, fitToDuration, generateWorkout, mkSet, setSeconds, transitionSeconds } from './generator.js';
 import { clamp } from './util.js';
-import { activeMs, doneSets, isOpen, openSets } from './work.js';
+import { activeMs, doneSets, isDrop, isMain, isOpen, openSets } from './work.js';
 
-const workOpen = it => openSets(it).filter(s => s.type !== 'warmup');
+const workOpen = it => openSets(it).filter(isMain);
 const renumber = it => it.sets.forEach((s, i) => { s.n = i + 1; });
 
 // Seconds still to go: only sets that are not done, with their rest and the walk to the next station.
@@ -14,9 +14,9 @@ export function pendingSec(a, custom = [], now = Date.now()) {
     const ex = getExercise(it.exId, custom), open = openSets(it); if (!ex || !open.length) continue;
     const started = doneSets(it).length > 0, second = it.supersetId && paired.has(it.supersetId);
     if (it.supersetId) paired.add(it.supersetId);
-    open.forEach((s, i) => { t += setSeconds(ex, +s.targetReps || it.repMax) + (i || started ? second ? 15 : s.type === 'warmup' ? 60 : it.rest || 0 : 0); });
+    open.forEach((s, i) => { t += setSeconds(ex, +s.targetReps || it.repMax) + (isDrop(s) ? 10 : i || started ? second ? 15 : s.type === 'warmup' ? 60 : it.rest || 0 : 0); });
     if (!started) t += second ? 30 : transitionSeconds(ex);
-    if (it.dropSet) t += setSeconds(ex, it.repMax) + 15;
+    if (it.dropSet && !it.sets.some(isDrop)) t += setSeconds(ex, it.repMax) + 15;
   }
   if (a.cooldownOn && a.actual?.cooldown == null) t += (a.cooldown?.minutes || 0) * 60;
   if (a.startedAt && a.actual?.warmup == null && !a.exercises.some(i => doneSets(i).length)) t += Math.max(0, (a.warmup?.minutes || 0) * 60 - activeMs(a, now) / 1000);
@@ -31,9 +31,9 @@ function moreExercises(plan, ctx, minutes) {
   const p = generateWorkout({ ...ctx, minutes: clamp(Math.round(minutes) + 8, 15, 120), muscles, category: 'custom', cooldownOn: false, excludeIds: have.map(e => e.id), seed: 7 });
   return p.exercises.filter(i => { const e = getExercise(i.exId, ctx.custom); return !isCardio(e) && !fams.has(fam(e)); }).map(i => { i.sets = i.sets.filter(s => s.type !== 'warmup'); renumber(i); return i; });
 }
-const setsOf = (a, custom, m) => a.exercises.reduce((n, i) => n + (getExercise(i.exId, custom)?.primary.includes(m) ? doneSets(i).concat(openSets(i)).filter(s => s.type !== 'warmup').length : 0), 0);
+const setsOf = (a, custom, m) => a.exercises.reduce((n, i) => n + (getExercise(i.exId, custom)?.primary.includes(m) ? doneSets(i).concat(openSets(i)).filter(isMain).length : 0), 0);
 function room(a, it, ex, ctx) {
-  const c = capsFor(ctx.profile), total = a.exercises.reduce((n, i) => n + doneSets(i).concat(openSets(i)).filter(s => s.type !== 'warmup').length, 0);
+  const c = capsFor(ctx.profile), total = a.exercises.reduce((n, i) => n + doneSets(i).concat(openSets(i)).filter(isMain).length, 0);
   return total < c.total && ex.primary.every(m => setsOf(a, ctx.custom, m) < c.muscle(m));
 }
 
@@ -102,9 +102,9 @@ export function fitRemaining(a, minutes, ctx, now = Date.now()) {
     for (let g = 0, grew = true; grew && g < 4; g++) {
       grew = false;
       for (const it of open()) {
-        const e = ex(it), c = capsFor(ctx.profile), n = it.sets.filter(s => s.type !== 'warmup').length;
+        const e = ex(it), c = capsFor(ctx.profile), n = it.sets.filter(isMain).length;
         if (!e || it.manual || isCardio(e) || n >= (e.mech === 'c' ? c.c : c.i) || !room(a, it, e, ctx) || sec() + setSeconds(e, it.repMax) + it.rest > target * 1.03) continue;
-        const last = it.sets.at(-1); it.sets.push(mkSet(it.sets.length + 1, last?.weight ?? '', last?.targetReps || it.repMax)); report.added++; grew = true;
+        const last = it.sets.filter(isMain).at(-1); it.sets.push(mkSet(it.sets.length + 1, last?.weight ?? '', last?.targetReps || it.repMax)); report.added++; grew = true;
       }
     }
     if (sec() < target * 0.9) for (const it of moreExercises(a, ctx, (target - sec()) / 60)) {

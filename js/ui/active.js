@@ -3,7 +3,7 @@ import * as wf from '../workflow.js';
 import { T, ML, locale } from '../i18n.js';
 import { esc, S, on, W, wNum, ex, howTo, plainLine, modal, closeModal, toast, $, beep, haptic, unlockAudio, units } from './common.js';
 import { fmtDur, fromDisplay, toDisplay } from '../engine/util.js';
-import { isOpen } from '../engine/work.js';
+import { isDrop, isMain, isOpen, nextOpen } from '../engine/work.js';
 import { progressCard, reasonText } from './exercise.js';
 import { exerciseDiagram } from './bodymap.js';
 import { thumb, movement } from './demo.js';
@@ -14,6 +14,9 @@ import { SET_TYPES } from './workout.js';
 import { clearRestNote, noteRestOver } from './notify.js';
 
 let showPlan = false;
+// The workout has three pages side by side: the set, this exercise, the whole plan. Swipe or tap to change.
+let pane = 0;
+const PANES = ['Set', 'Edit', 'Plan'];
 let wakeLock = null;
 
 export function renderActive() {
@@ -26,45 +29,48 @@ export function renderActive() {
   const e = it && ex(it.exId);
   const partner = it?.supersetId ? a.exercises.find(o => o !== it && o.supersetId === it.supersetId) : null;
   const later = a.exercises.findIndex((o, i) => i > a.cur && isOpen(o)), nextIdx = later >= 0 ? later : a.exercises.findIndex((o, i) => i !== a.cur && isOpen(o));
-  const firstPending = it && !it.skipped ? it.sets.findIndex(s => !s.done) : -1;
+  const firstPending = nextOpen(it);
   const prev = it?.rec?.prev, pending = firstPending >= 0 ? it.sets[firstPending] : null;
   const range = it && (it.repMin === it.repMax ? it.repMin : it.repMin + '–' + it.repMax);
-  return `<div class="active${a.pausedAt ? ' paused' : ''}">
+  return `<div class="active${a.pausedAt ? ' paused' : ''}" data-pane="${pane}">
   <header class="atop">
     <button class="icon round" data-a="minimize" aria-label="${T('Back to home')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
     <div class="atitle"><b>${T('Exercise {0} of {1}', a.cur + 1, a.exercises.length)}</b><span><span id="elapsed">${fmtDur(wf.elapsedMs(a) / 1000)}</span> · <button class="link" data-a="timeLeft">${T('Remaining')} ~<span id="remain">${Math.round(wf.remainingSec(a) / 60)}</span>'</button> · <span id="kcal">${Math.round(liveKcal(a))}</span> ${T('kcal')}*</span></div>
     <button class="icon round" data-a="pause" aria-label="${a.pausedAt ? T('Resume') : T('Pause')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${a.pausedAt ? 'M8 5.5v13l10.5-6.5z' : 'M9 6v12M15 6v12'}"/></svg></button>
   </header>
   <div class="prog"><i style="width:${totalSets ? doneSets / totalSets * 100 : 0}%"></i></div>
+  <div class="panes" role="group" aria-label="${T('Swipe left or right to change page')}">${PANES.map((l, i) => `<button data-a="paneGo" data-v="${i}" aria-pressed="${i === pane}">${T(l)}</button>`).join('')}</div>
   ${a.pausedAt ? `<p class="paused-banner">${T('Paused')} · <button class="link" data-a="pause">${T('Resume')}</button></p>` : ''}
-  ${warmupCard(a, doneSets)}
+  ${pane ? '' : warmupCard(a, doneSets)}
   ${it && e ? `<div class="cur">
     <div class="stage">
     <div class="setno"><b>${pending ? setName(it, firstPending) : T(it.skipped ? 'Rest of this exercise skipped' : 'All sets done')}</b>
       <span class="pills" aria-hidden="true">${it.sets.map((s, k) => `<i class="${s.done ? 'on' : k === firstPending ? 'now' : ''}"></i>`).join('')}</span></div>
     <section class="cur-ex"><h2${e.name.length > 18 ? ' class="long"' : ''}>${esc(e.name)}</h2>${plainLine(e)}
-      <div><p>${pending?.type === 'warmup' ? T('Light, only to get ready') : `${T('Target')} ${range} · RPE ${it.rpe?.join('–') || '7–8'}`}${it.supersetId ? ` · ${T('Superset')}${partner ? ' + ' + esc(ex(partner.exId)?.name || '') : ''}` : ''}</p>
+      <div><p>${pending?.type === 'warmup' ? T('Light, only to get ready') : pending && isDrop(pending) ? T('No rest. Go on until it is almost too heavy.') : `${T('Target')} ${range} · RPE ${it.rpe?.join('–') || '7–8'}`}${it.supersetId ? ` · ${T('Superset')}${partner ? ' + ' + esc(ex(partner.exId)?.name || '') : ''}` : ''}</p>
       <button class="soft" data-a="demo" data-id="${e.id}">${T('How to do it')}</button></div></section>
-    ${it.rec?.suggestedWeight ? `<div class="suggest"><span>${esc(reasonText(it.rec.reason || ''))}</span><button class="btn small" data-a="acceptW" data-uid="${it.uid}" data-mode="active">${T('Accept')} ${W(it.rec.suggestedWeight)}</button></div>` : ''}
+    ${it.rec?.suggestedWeight && !(pending && isDrop(pending)) ? `<div class="suggest"><span>${esc(reasonText(it.rec.reason || ''))}</span><button class="btn small" data-a="acceptW" data-uid="${it.uid}" data-mode="active">${T('Accept')} ${W(it.rec.suggestedWeight)}</button></div>` : ''}
     ${pending ? setNow(it, e, pending, firstPending) : ''}
-    <div class="lasttime"><span>${prev ? `${T('Last time')} ${prev.sets.map(s => `${s.weight ? wNum(s.weight) + '×' : ''}${s.reps}`).join(', ')}${prev.sets.some(s => s.weight) ? ' ' + units() : ''}` : pending && isGuess(it) ? `<b>≈ ${T('A first guess.')}</b> ${T('Lower it if it feels heavy.')}` : T('First time')}</span>${pending ? copyBtn(it, e, firstPending) : ''}</div>
+    <div class="lasttime"><span>${pending && isDrop(pending) ? T('About 20% lighter than the set before') : prev ? `${T('Last time')} ${prev.sets.map(s => `${s.weight ? wNum(s.weight) + '×' : ''}${s.reps}`).join(', ')}${prev.sets.some(s => s.weight) ? ' ' + units() : ''}` : pending && isGuess(it) ? `<b>≈ ${T('A first guess.')}</b> ${T('Lower it if it feels heavy.')}` : T('First time')}</span>${pending && isDrop(pending) ? `<button class="soft" data-a="dropCancel" data-uid="${it.uid}" data-k="${firstPending}">${T('No drop set')}</button>` : pending ? copyBtn(it, e, firstPending) : dropBtn(wf.dropTarget(a, it.uid), 'soft')}</div>
+    ${pending && !S().settings.autoRest && !isDrop(pending) ? dropBtn(wf.dropTarget(a), 'soft', it) : ''}
     ${pending ? `<button class="dome done-set" data-a="doneSet" data-uid="${it.uid}" data-k="${firstPending}" aria-label="${T('Set done')}">${T('Done')}</button>`
       : nextIdx >= 0 ? `<button class="dome done-set long" data-a="jump" data-i="${nextIdx}">${T('Next exercise')} →</button>` : `<button class="dome done-set long" data-a="finishAsk">${T('Finish workout')}</button>`}
     </div>
     <section id="resttile" role="timer" data-rest="${it.rest}"></section>
-    <div class="after">
-    ${pending && nextIdx >= 0 ? `<p class="nextup"><span>${T('Next')}</span> <b>${esc(ex(a.exercises[nextIdx].exId)?.name || a.exercises[nextIdx].name)}</b></p>` : ''}
+    <div class="after p1">
+    <h2 class="pname">${esc(e.name)}</h2>
     ${pending ? setMore(it, e, pending, firstPending) : ''}
     <section class="card">
     <p class="mute small">${e.primary.map(ML).join(', ')}${e.secondary.length ? ' · ' + e.secondary.map(ML).join(', ') : ''}</p>
     <details class="prog-d"><summary>${T('Last time and today')}</summary>${progressCard(it.exId, it)}</details>
     <label class="setup"><span>📌 ${T('Machine setup')}</span><input value="${esc(S().exNotes[it.exId] || '')}" placeholder="${T('e.g. seat 4, handles 2')}" maxlength="120" data-c="exSetup" data-id="${it.exId}"></label>
-    <div class="setlist">${it.sets.map((s, k) => k === firstPending ? '' : setRow(it, e, s, k)).join('')}
-    ${it.dropSet ? `<p class="mute small">${T('Drop set')}: ${T('after the last set, drop ~20–25% and go close to failure.')}</p>` : ''}</div>
-    <div class="row wrap"><button class="btn small ghost" data-a="addSet" data-uid="${it.uid}" data-mode="active">+ ${T('Add set')}</button>${it.sets.length > 1 && it.sets.some(s => !s.done) ? `<button class="btn small ghost" data-a="delSet" data-uid="${it.uid}" data-k="${it.sets.findLastIndex(s => !s.done)}" data-mode="active">− ${T('Remove set')}</button>` : ''}<button class="btn small ghost" data-a="undoSet">↶ ${T('Undo last set')}</button><button class="btn small ghost" data-a="replace" data-uid="${it.uid}" data-mode="active">⇄ ${T('Replace')}</button><button class="btn small ghost" data-a="skipCur">${T(it.skipped ? 'Unskip' : it.sets.some(s => s.done) ? 'Skip the rest' : 'Skip')}</button>${canLoad(e) ? `<button class="btn small ghost" data-a="plates" data-uid="${it.uid}" data-mode="active">${T('Plates & warm-up')}</button>` : ''}</div>
+    <div class="setlist">${it.sets.map((s, k) => k === firstPending ? nowRow(it, e, s, k) : setRow(it, e, s, k)).join('')}
+    ${it.dropSet && !it.sets.some(isDrop) ? `<p class="mute small">${T('Drop set')}: ${T('comes by itself after the last set, about 20% lighter.')}</p>` : ''}</div>
+    <div class="row wrap"><button class="btn small ghost" data-a="addSet" data-uid="${it.uid}" data-mode="active">+ ${T('Add set')}</button>${pending ? dropBtn(wf.dropTarget(a, it.uid), 'btn small ghost') : ''}${it.sets.length > 1 && it.sets.some(s => !s.done) ? `<button class="btn small ghost" data-a="delSet" data-uid="${it.uid}" data-k="${it.sets.findLastIndex(s => !s.done)}" data-mode="active">− ${T('Remove set')}</button>` : ''}<button class="btn small ghost" data-a="undoSet">↶ ${T('Undo last set')}</button><button class="btn small ghost" data-a="replace" data-uid="${it.uid}" data-mode="active">⇄ ${T('Replace')}</button><button class="btn small ghost" data-a="skipCur">${T(it.skipped ? 'Unskip' : it.sets.some(s => s.done) ? 'Skip the rest' : 'Skip')}</button>${canLoad(e) ? `<button class="btn small ghost" data-a="plates" data-uid="${it.uid}" data-mode="active">${T('Plates & warm-up')}</button>` : ''}</div>
     <textarea class="notes" aria-label="${T('Notes for today')}" placeholder="${T('Notes for today')}" data-c="exNote" data-uid="${it.uid}">${esc(it.notes || '')}</textarea>
     <div class="row"><button class="btn ghost" data-a="navEx" data-d="-1" ${a.cur === 0 ? 'disabled' : ''}>‹ ${T('Prev')}</button><button class="btn ghost" data-a="navEx" data-d="1" ${a.cur >= a.exercises.length - 1 ? 'disabled' : ''}>${T('Next')} ›</button></div>
-  </section>` : '<div class="cur"><div class="after">'}
+  </section></div>` : '<div class="cur">'}
+  <div class="after p2">
   <section class="card"><div class="hd"><h3>${T('Up next')}</h3><span class="row"><button class="btn small ghost" data-a="timeLeft">${T('Change time')}</button><button class="btn small ghost" data-a="togglePlanEdit">${showPlan ? T('Done') : T('Edit')}</button></span></div>
     ${showPlan ? planList(a, 'active') + `<button class="btn ghost full" data-a="addEx" data-mode="active">+ ${T('Add exercise')}</button>` :
     `<ul class="upnext">${a.exercises.map((o, i) => { const oe = ex(o.exId); const d = o.sets.filter(s => s.done).length; return `<li class="${i === a.cur ? 'on' : ''}${o.skipped ? ' skipped' : ''}${d === o.sets.length ? ' done' : ''}"><button data-a="jump" data-i="${i}">${thumb(o.exId)}<span>${esc(oe?.name || o.name)}</span><small>${d}/${o.sets.length}</small></button></li>`; }).join('')}</ul>`}
@@ -76,8 +82,14 @@ export function renderActive() {
 
 // "Warm-up 1 of 2" or "Set 2 of 3": warm-up sets are counted on their own.
 const isWarm = s => s.type === 'warmup';
-const setNo = (it, k) => it.sets.slice(0, k + 1).filter(s => isWarm(s) === isWarm(it.sets[k])).length;
-const setName = (it, k) => { const w = isWarm(it.sets[k]), n = it.sets.filter(s => isWarm(s) === w).length; return w && n === 1 ? T('Warm-up set') : T(w ? 'Warm-up {0} of {1}' : 'Set {0} of {1}', setNo(it, k), n); };
+const setNo = (it, k) => it.sets.slice(0, k + 1).filter(s => isWarm(it.sets[k]) ? isWarm(s) : isMain(s)).length;
+// "Drop set", or "Drop set 2" for the second one after the same set.
+const dropName = (it, k) => { let n = 1; while (isDrop(it.sets[k - n])) n++; return `${T('Drop set')}${n > 1 ? ' ' + n : ''}`; };
+// Names the exercise when it is not the one on the screen: after a last set the app has already moved on.
+const dropBtn = (t, cls, shown = t?.it) => t ? `<button class="${cls} dropbtn" data-a="addDrop" data-uid="${t.it.uid}">+ ${T('Drop set')}${t.it !== shown ? `<span>· ${esc(ex(t.it.exId)?.name || t.it.name)}</span>` : ''}</button>` : '';
+on('addDrop', el => { if (wf.addDrop(el.dataset.uid)) { haptic(30); setPane(0); go(); window.scrollTo(0, 0); } });
+on('dropCancel', el => { wf.cancelDrop(el.dataset.uid, +el.dataset.k); go(); });
+const setName = (it, k) => { if (isDrop(it.sets[k])) return dropName(it, k); const w = isWarm(it.sets[k]), n = it.sets.filter(w ? isWarm : isMain).length; return w && n === 1 ? T('Warm-up set') : T(w ? 'Warm-up {0} of {1}' : 'Set {0} of {1}', setNo(it, k), n); };
 
 // The plan has a warm-up, but only the person knows whether it was done. Asked once, at the start.
 function warmupCard(a, done) {
@@ -174,14 +186,51 @@ function setRow(it, e, s, k) {
   </div>`;
 }
 
-// Rest timer: fills the workout screen, and is a small bar above the navigation on every other tab.
+// The set you are doing now is filled in on the first page.
+function nowRow(it, e, s, k) {
+  const w = s.typed?.w ?? wNum(s.weight), r = (s.typed?.r ?? s.reps) || s.targetReps;
+  return `<button class="srow nowrow" data-a="paneGo" data-v="0">${typeBadge(it, s, k)}<span class="sv">${hasLoad(e) && w !== '' ? `${esc(w)} ${units()} × ` : ''}${esc(r)} ${repsLabel(e)}</span><small>${T('Now')} ›</small></button>`;
+}
+
+// ---- pages ----
+export function setPane(v) { pane = Math.max(0, Math.min(PANES.length - 1, v)); }
+function showPane(v) {
+  const was = pane; setPane(v); if (pane === was) return;
+  go(); window.scrollTo(0, 0);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('.cur')?.animate([{ transform: `translateX(${pane > was ? 40 : -40}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
+}
+on('paneGo', el => { if (location.hash === '#active') showPane(+el.dataset.v); else { setPane(+el.dataset.v); go('active'); } });
+// A sideways swipe anywhere on the workout. Up and down stays scrolling (touch-action in app.css), and the
+// edges of the screen are left to the phone, which uses them to go back.
+let sw = null;
+const slide = x => { const c = $('.cur'); if (c) c.style.transform = x ? `translateX(${x}px)` : ''; };
+export function watchSwipe(main) {
+  main.addEventListener('touchstart', ev => {
+    const t = ev.touches[0]; sw = null;
+    if (main.dataset.route !== 'active' || ev.touches.length > 1 || t.clientX < 24 || t.clientX > innerWidth - 24) return;
+    if (ev.target.closest('[data-drag],select,textarea,input:focus')) return;
+    sw = { x: t.clientX, y: t.clientY, dx: 0, side: null };
+  }, { passive: true });
+  main.addEventListener('touchmove', ev => {
+    if (!sw) return; if (ev.touches.length > 1) { sw = null; slide(0); return; }
+    const dx = ev.touches[0].clientX - sw.x, dy = ev.touches[0].clientY - sw.y;
+    if (sw.side == null && Math.hypot(dx, dy) > 10) sw.side = Math.abs(dx) > Math.abs(dy) * 1.4;
+    if (sw.side === false) { sw = null; return; }
+    if (sw.side && ev.cancelable) ev.preventDefault(); // else the browser sees a fling and swallows the next tap
+    if (sw.side) { sw.dx = dx; slide((dx < 0 ? pane === PANES.length - 1 : pane === 0) ? dx / 5 : dx / 1.5); }
+  }, { passive: false });
+  const end = ok => () => { const s = sw; sw = null; if (!s?.side) return; slide(0); if (ok && Math.abs(s.dx) > 50) showPane(pane + (s.dx < 0 ? 1 : -1)); };
+  main.addEventListener('touchend', end(true)); main.addEventListener('touchcancel', end(false));
+}
+
+// Rest timer: fills the workout screen, and is a small bar at the bottom of its other pages and of every other tab.
 export function renderRest() {
-  const a = S().active, tile = $('#resttile'); let el = $('#restbar');
+  const a = S().active, tile = pane ? null : $('#resttile'); let el = $('#restbar');
   if (tile) {
     el?.remove(); document.body.classList.remove('resting');
     const stage = $('.stage'), was = stage.getBoundingClientRect().top;
     document.body.classList.toggle('rest-on', !!a?.rest);
-    tile.className = a?.rest ? 'rest' : 'restrow';
+    tile.className = a?.rest ? `rest${wf.dropTarget(a) ? ' candrop' : ''}` : 'restrow';
     tile.innerHTML = a?.rest ? restScreen(a) : `<span>${T('Rest after this')}</span><b>${fmtDur(+tile.dataset.rest)}</b>${a ? `<button data-a="restAsk">${T('Change')}</button>` : ''}`;
     if (a?.rest) paintRest(a);
     // Someone who scrolled down stays where they are when the rest screen comes or goes.
@@ -192,18 +241,18 @@ export function renderRest() {
   if (!a?.rest) { el?.remove(); document.body.classList.remove('resting'); return; }
   if (!el) { el = document.createElement('div'); el.id = 'restbar'; el.setAttribute('role', 'timer'); document.body.appendChild(el); }
   document.body.classList.add('resting');
-  el.innerHTML = `<i id="restFill"></i><button class="rl" data-a="goActive" aria-label="${T('Rest timer')}"><b id="restLeft"></b><span>${esc(ex(a.exercises[a.cur]?.exId)?.name || '')}</span></button>
+  el.innerHTML = `<i id="restFill"></i><button class="rl" data-a="paneGo" data-v="0" aria-label="${T('Rest timer')}"><b id="restLeft"></b><span>${esc(ex(a.exercises[a.cur]?.exId)?.name || '')}</span></button>
     <button class="rb" data-a="restAdj" data-v="-15" aria-label="−15 ${T('sec')}">−15</button>${holdBtn(a, 'rb')}<button class="rb" data-a="restAdj" data-v="15" aria-label="+15 ${T('sec')}">+15</button><button class="rb accent" data-a="restSkip">${T('Skip')}</button>`;
   paintRest(a);
 }
 // The words are there twice: dark on the light part, white on the blue. The blue layer is cut off at the level it has drained to.
 function restScreen(a) {
-  const it = a.exercises[a.cur], e = it && ex(it.exId), k = it && !it.skipped ? it.sets.findIndex(s => !s.done) : -1, s = it?.sets[k];
+  const it = a.exercises[a.cur], e = it && ex(it.exId), k = nextOpen(it), s = it?.sets[k], drop = dropBtn(wf.dropTarget(a), 'wide', it);
   const kg = s && (s.typed?.w ?? wNum(s.weight)), reps = s && ((s.typed?.r ?? s.reps) || s.targetReps);
-  const words = `<p>${s && !isWarm(s) ? T('When the blue is gone, set {0} starts.', setNo(it, k)) : T('When the blue is gone, your rest is over.')}</p><b class="left"></b>
+  const words = `<p>${s && !isWarm(s) ? T('When the colour is gone, set {0} starts.', setNo(it, k)) : T('When the blue is gone, your rest is over.')}</p><b class="left"></b>
     <div>${s ? `<span>${isWarm(s) ? T('Warm-up set') : `${T('Set')} ${setNo(it, k)}`} · ${esc(e?.name || it.name)}</span><strong>${hasLoad(e) && kg !== '' ? `${esc(kg)} ${units()}, ` : ''}${esc(reps)} ${repsLabel(e)}</strong>` : ''}</div>`;
   return `<div class="rwords">${words.replace('class="left"', 'class="left" id="restLeft"')}</div><div class="rblue" id="restFill" aria-hidden="true"><div class="rwords">${words}</div></div>
-    <div class="rctl"><button class="tall" data-a="restAdj" data-v="15">+15 ${T('sec')}</button><button class="tall go" data-a="restSkip">${s && !isWarm(s) ? T('Start set {0}', setNo(it, k)) : T('Skip rest')}</button><button data-a="restAdj" data-v="-15">−15 ${T('sec')}</button>${holdBtn(a)}</div>`;
+    <div class="rctl">${drop}<button class="tall" data-a="restAdj" data-v="15">+15 ${T('sec')}</button><button class="tall go" data-a="restSkip">${s && !isWarm(s) ? T('Start set {0}', setNo(it, k)) : T('Skip rest')}</button><button data-a="restAdj" data-v="-15">−15 ${T('sec')}</button>${holdBtn(a)}</div>`;
 }
 const restLeft = a => Math.ceil(wf.restLeftMs(a) / 1000);
 const holdBtn = (a, cls = '') => { const held = a.rest.held != null; return `<button class="${cls}" data-a="restHold" aria-label="${T(held ? 'Resume the rest timer' : 'Pause the rest timer')}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${held ? 'M8 5.5v13l10.5-6.5z' : 'M9 6v12M15 6v12'}"/></svg></button>`; };
@@ -277,7 +326,7 @@ on('doneSet', el => {
   wf.completeSet(u, k, vals);
   haptic(30); if (el.dataset.blank) closeModal();
   go();
-  if (S().active?.rest) window.scrollTo(0, 0); // the rest screen is at the top
+  if (S().active?.rest && !pane) window.scrollTo(0, 0); // the rest screen is at the top
 });
 on('fillWeight', el => { closeModal(); const i = document.getElementById(el.dataset.for); i?.focus(); });
 on('stepW', el => {
@@ -295,7 +344,7 @@ on('undoSet', () => { const u = wf.undoLastSet(); toast(u ? T('Undo last set') +
 on('pause', () => { wf.togglePause(); go(); });
 on('minimize', () => go('home'));
 on('navEx', el => { wf.mutateActive(a => { a.cur = Math.max(0, Math.min(a.exercises.length - 1, a.cur + +el.dataset.d)); }); go(); });
-on('jump', el => { wf.mutateActive(a => { a.cur = +el.dataset.i; }); go(); });
+on('jump', el => { wf.mutateActive(a => { a.cur = +el.dataset.i; }); setPane(0); go(); window.scrollTo(0, 0); });
 on('skipCur', () => { wf.mutateActive(a => { const it = a.exercises[a.cur]; it.skipped = !it.skipped; delete it.cutAll; if (it.skipped) { const n = a.exercises.findIndex(isOpen); if (n >= 0) a.cur = n; } wf.recalc(a); }); go(); });
 on('exNote', el => wf.mutateActive(a => { const it = a.exercises.find(i => i.uid === el.dataset.uid); if (it) it.notes = el.value; }));
 on('togglePlanEdit', () => { showPlan = !showPlan; go(); });
@@ -353,7 +402,7 @@ on('finishGo', () => {
   const f = $('#wearForm'); if (!S().active) return;
   wf.finish(f ? readExtras(new FormData(f)) : {}, $('#endNow')?.checked ? null : wf.likelyEnd(S().active));
   renderRest(); navigator.storage?.persist?.().catch(() => {});
-  releaseWake(); closeModal(); showPlan = false; go('summary');
+  releaseWake(); closeModal(); showPlan = false; setPane(0); go('summary');
 });
 on('discardAsk', () => modal(`<h2>${T('Discard')}?</h2><p class="mute">${T('This workout will not be saved.')}</p><div class="row"><button class="btn danger" data-a="discardGo">${T('Discard')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>`));
-on('discardGo', () => { wf.discardActive(); renderRest(); releaseWake(); closeModal(); go('home'); });
+on('discardGo', () => { wf.discardActive(); renderRest(); releaseWake(); closeModal(); setPane(0); go('home'); });

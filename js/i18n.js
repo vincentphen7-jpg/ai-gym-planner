@@ -15,7 +15,8 @@ const ID = {
   'Gym': 'Gym', 'Cooldown': 'Pendinginan', 'Warm-up': 'Pemanasan', 'Estimated': 'Estimasi', 'Total': 'Total',
   'sets': 'set', 'reps': 'repetisi', 'Rest': 'Istirahat', 'Weight': 'Beban', 'Why this exercise': 'Kenapa gerakan ini',
   'Replace': 'Ganti', 'Remove': 'Hapus', 'Skip': 'Lewati', 'Unskip': 'Batal lewati', 'Superset with next': 'Superset dengan berikutnya', 'Unlink superset': 'Lepas superset',
-  'Drop set': 'Drop set', 'Add exercise': 'Tambah gerakan', 'Add set': 'Tambah set', 'Save as template': 'Simpan sebagai template', 'Regenerate': 'Buat ulang',
+  'Now': 'Sekarang', 'Swipe left or right to change page': 'Geser ke kiri atau kanan untuk pindah halaman',
+  'Drop set': 'Drop set', 'No drop set': 'Batal drop set', 'About 20% lighter than the set before': 'Sekitar 20% lebih ringan dari set sebelumnya', 'No rest. Go on until it is almost too heavy.': 'Tanpa istirahat. Lanjut sampai hampir tidak kuat.', 'comes by itself after the last set, about 20% lighter.': 'muncul sendiri setelah set terakhir, sekitar 20% lebih ringan.', 'Add exercise': 'Tambah gerakan', 'Add set': 'Tambah set', 'Save as template': 'Simpan sebagai template', 'Regenerate': 'Buat ulang',
   'Replace exercise': 'Ganti gerakan', 'Why are you replacing it?': 'Kenapa diganti?', 'Equipment unavailable': 'Alat tidak tersedia', 'Machine currently occupied': 'Mesin sedang dipakai',
   'Exercise too difficult': 'Gerakan terlalu sulit', 'Exercise too easy': 'Gerakan terlalu mudah', 'Discomfort or pain': 'Tidak nyaman di badan', 'Personal preference': 'Preferensi pribadi',
   'Remember my preference': 'Ingat pilihan saya', 'Suggested alternatives': 'Alternatif yang disarankan', 'Cancel': 'Batal', 'Close': 'Tutup', 'Save': 'Simpan', 'Delete': 'Hapus', 'Edit': 'Edit', 'Done': 'Selesai',
@@ -89,7 +90,6 @@ const ID = {
   "e.g. avoid jumping": "mis. hindari melompat",
   "Machine setup": "Setelan mesin",
   "e.g. seat 4, handles 2": "mis. kursi 4, pegangan 2",
-  "after the last set, drop ~20–25% and go close to failure.": "setelah set terakhir, kurangi beban ~20–25% dan lanjut sampai hampir gagal.",
   "Plates & warm-up": "Plat & pemanasan",
   "Notes for today": "Catatan hari ini",
   "Type": "Tipe",
@@ -512,7 +512,7 @@ const ID = {
   "Your last sets fell off sharply at very high effort. One set less, done well, is more useful today.": "Set terakhirmu turun tajam dengan tenaga sangat tinggi. Hari ini satu set lebih sedikit tapi rapi lebih berguna.",
   "This lift has not moved in your last four sessions. Try one more set, a different rep range, or another variation for a few weeks.": "Gerakan ini tidak naik di empat sesi terakhir. Coba tambah satu set, rentang repetisi lain, atau variasi lain selama beberapa minggu.",
   // 1.8
-  "When the blue is gone, set {0} starts.": "Layar biru habis, set {0} mulai.", "When the blue is gone, your rest is over.": "Layar biru habis, istirahat selesai.",
+  "When the colour is gone, set {0} starts.": "Warna habis, set {0} mulai.", "When the blue is gone, your rest is over.": "Warna habis, istirahat selesai.",
   "Start set {0}": "Mulai set {0}", "sec": "detik", "{0} exercises": "{0} gerakan", "{0} min": "{0} menit",
   // 1.7
   "Go back": "Kembali", "Copy {0}": "Salin {0}",

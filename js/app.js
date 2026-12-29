@@ -8,7 +8,7 @@ import { renderLibrary } from './ui/library.js';
 import { renderReview } from './ui/review.js';
 import { syncWeekPlan } from './workflow.js';
 import './ui/start.js';
-import { renderActive, renderRest, tick, tickRest } from './ui/active.js';
+import { renderActive, renderRest, tick, tickRest, watchSwipe } from './ui/active.js';
 import { renderSummary } from './ui/summary.js';
 import { renderProgress } from './ui/progress.js';
 import { renderCoach, scrollEnd } from './ui/coach.js';
@@ -134,7 +134,7 @@ async function boot() {
   setLang(S().settings.lang);
   applyTheme();
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
-  bindGlobal(); watchKeyboard(); syncWeekPlan();
+  bindGlobal(); watchKeyboard(); watchSwipe($('#main')); syncWeekPlan();
   window.addEventListener('hashchange', () => { closeModal(); render(); });
   window.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
   render(); showHealth();

@@ -1,5 +1,6 @@
 // End-to-end checks of the 9 required scenarios in real headless Chrome.
 // Run: npx http-server -p 8080 -c-1 . & node tests/scenarios.mjs
+import { openPage } from './pages.mjs';
 import { chromium } from 'playwright';
 const URL = process.env.APP_URL || 'http://localhost:8080/index.html';
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -9,7 +10,7 @@ const errs = []; p.on('pageerror', e => errs.push(e.message));
 const results = [];
 const ok = (name, cond, info = '') => { results.push([cond ? 'PASS' : 'FAIL', name, info]); };
 const S = () => p.evaluate(() => window.__gym.store.get());
-const click = async sel => { await p.locator(sel).first().click(); await p.waitForTimeout(120); };
+const click = async sel => { await openPage(p, sel); await p.locator(sel).first().click(); await p.waitForTimeout(120); };
 const hash = async h => { await p.evaluate(h => location.hash = h, h); await p.waitForTimeout(200); };
 
 await p.goto(URL); await p.waitForTimeout(800);

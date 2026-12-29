@@ -158,7 +158,7 @@ function headline(all) {
     <div class="lbars">${lift.points.map(p => `<div><b>${wNum(p.weight)}</b><i style="height:${Math.round(p.weight / top * 150)}px"></i><span>${esc(dateLabel(p.date, { day: 'numeric', month: 'short' }))}</span></div>`).join('')}</div>` : `<h2>${T('Your best lift')}</h2><p>${T('Shows up after your first workout')}</p>`}</section>
   <div class="bento">
     <a class="tile sky" href="#review"><b class="num">${count}/${target}</b><span class="boxes" aria-hidden="true">${boxes}</span><b>${T('sessions this week')}</b></a>
-    <section class="tile rose"><b class="num">${names.length}</b><span class="small">${names.slice(0, 2).map(esc).join('<br>')}</span><b>${T('new records this week')}</b></section>
+    <section class="tile lime"><b class="num">${names.length}</b><span class="small">${names.slice(0, 2).map(esc).join('<br>')}</span><b>${T('new records this week')}</b></section>
   </div>
   <a class="card setcard" href="#review"><div class="hd"><h3>${T('Sets per muscle this week')}</h3><span aria-hidden="true">›</span></div><div class="hbars">${r.groups.map(g => `<div class="hb"><span>${esc(T(g.g))}</span><div class="hbt"><i style="width:${Math.min(100, g.n / g.target * 100)}%"></i></div><b>${Math.round(g.n * 10) / 10}/${g.target}</b></div>`).join('')}</div></a>`;
 }

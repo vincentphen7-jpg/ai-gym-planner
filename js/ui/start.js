@@ -4,6 +4,7 @@ import { T, TN } from '../i18n.js';
 import { S, on, esc, modal, closeModal, toast } from './common.js';
 import { fmtDur } from '../engine/util.js';
 import { go } from '../app.js';
+import { setPane } from './active.js';
 
 let next = null; // makes the plan the person wanted to start
 
@@ -19,7 +20,7 @@ function launch(make) {
   const r = wf.start(make());
   if (r.status === 'blocked') { next = make; ask(); return false; }
   if (r.status === 'empty') { go('plan'); return false; }
-  go('active'); return true;
+  setPane(0); go('active'); return true;
 }
 function ask() {
   const a = S().active, n = wf.doneCount(a);

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.10.0
+Drop sets can be logged, and the workout has pages to swipe instead of one long page.
+
+### Added
+- "+ Drop set" on the rest screen, right after a set. The rest stops, the weight is filled in about 20% lighter, and more drops can follow.
+- "+ Drop set" when editing a finished workout, for one that was not logged at the time.
+- The workout has three pages: Set, Edit and Plan. Swipe left or right, or tap the names. While resting, the other pages show the timer at the bottom.
+- An exercise planned with a drop set gets it by itself after the last set.
+
+### Changed
+- New colours without red or pink, in light, dark and AMOLED: grey before a workout, graphite and lime during a set, blue while resting. Delete buttons are orange, high fatigue is purple, and the app icon follows.
+- A drop counts towards volume, repetitions, time and calories, but not as a separate set, and it no longer influences the advice for the next weight.
+
 ## 1.9.0
 The whole app in Indonesian or English, and the fixes from the 1.8.1 review.
 

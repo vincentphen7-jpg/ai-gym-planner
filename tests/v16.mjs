@@ -1,5 +1,6 @@
 // The 28 functional checks for 1.6 that need a browser, plus regression tests. Real clicks, Chromium only.
 // Serve the folder on :8080, then: node tests/v16.mjs   (offline, updates and full storage: tests/v16-offline.mjs)
+import { openPage } from './pages.mjs';
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 const URL_ = process.env.APP_URL || 'http://localhost:8080/index.html';
@@ -13,10 +14,10 @@ const open = async (state, time = '2026-12-22T10:00:00') => {
   await p.goto(URL_); await p.waitForFunction(() => window.__booted);
 };
 const watch = q => { q.on('pageerror', e => errs.push(e.message)); q.on('console', m => m.type() === 'error' && !/ERR_/.test(m.text()) && errs.push(m.text())); };
-const S = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__gym.store.get()))), tick = ms => p.clock.runFor(ms), click = async (s, i = 0) => { await p.locator(s).nth(i).click(); await tick(120); };
+const S = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__gym.store.get()))), tick = ms => p.clock.runFor(ms), click = async (s, i = 0) => { await openPage(p, s); await p.locator(s).nth(i).click(); await tick(120); };
 const hash = async h => { await p.evaluate(h => { location.hash = h; }, h); await p.waitForTimeout(40); await tick(120); }, text = s => p.locator(s).first().innerText(), has = s => p.locator(s).count();
 const test = async (name, f) => { try { await f(); } catch (e) { ok(name, false, 'threw: ' + e.message.split('\n')[0]); await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); } };
-const doSet = async (w, r) => { if (w != null) await p.locator('.now input').nth(0).fill(String(w)); if (r != null) await p.locator('.now input').nth(1).fill(String(r)); await tick(500); await click('[data-a=doneSet]'); };
+const doSet = async (w, r) => { await openPage(p, '.dome'); if (w != null) await p.locator('.now input').nth(0).fill(String(w)); if (r != null) await p.locator('.now input').nth(1).fill(String(r)); await tick(500); await click('[data-a=doneSet]'); };
 const gen = (cat, min = 45) => p.evaluate(([category, minutes]) => import('./js/workflow.js').then(w => { w.generate({ category, minutes, seed: 3 }); }), [cat, min]);
 const done = s => s.exercises.map(i => [i.exId, i.sets.filter(x => x.done)]).filter(x => x[1].length);
 const finish = async () => { await click('[data-a=finishAsk]'); await click('[data-a=finishGo]'); };
@@ -30,13 +31,13 @@ await test('start and log', async () => {
   await tick(5 * 60e3); await doSet(40, 10); await tick(100e3); await doSet(40, 9); s = await S();
   ok('2 Complete multiple sets', done(s.active)[0][1].map(x => [x.weight, x.reps].join('×')).join() === '40×10,40×9', done(s.active)); });
 await test('double tap', async () => {
-  await tick(60e3); const before = done((await S()).active)[0][1].length; await p.locator('[data-a=doneSet]').first().dblclick(); await tick(200);
+  await tick(60e3); const before = done((await S()).active)[0][1].length; await openPage(p, '.dome'); await p.locator('[data-a=doneSet]').first().dblclick(); await tick(200);
   ok('26 A double tap on Set done logs one set', done((await S()).active).reduce((a, x) => a + x[1].length, 0) === before + 1);
   await click('[data-a=undoSet]'); ok('11 Undo a completed set', done((await S()).active)[0][1].length === before); });
 await open();
 await test('replace flow', async () => {
   await gen('push'); await hash('plan'); await click('[data-a=startDraft]'); await tick(3e5); await doSet(40, 10); const s0 = await S(), old = s0.active.exercises[s0.active.cur], was = JSON.stringify(done(s0.active));
-  await p.getByRole('button', { name: /Replace/ }).first().click(); await tick(200); const reasons = await p.locator('.modal .chip').allInnerTexts();
+  await click('[data-a=replace]'); await tick(200); const reasons = await p.locator('.modal .chip').allInnerTexts();
   ok('All seven reasons are offered', ['occupied', 'unavailable', 'difficult', 'easy', 'pain', 'preference', 'variation'].every(x => reasons.join('|').toLowerCase().includes(x)), reasons);
   await p.locator('.modal .chip', { hasText: 'Equipment unavailable' }).click(); await tick(200); ok('Unavailable is for this workout only', /this workout only/.test(await text('.modal')) && !await has('.modal [data-c=repRemember]'));
   await click('.modal [data-a=repPick]'); const s = await S();
@@ -55,7 +56,7 @@ await test('pause', async () => {
   const el = () => p.evaluate(() => import('./js/workflow.js').then(w => w.elapsedMs(window.__gym.store.get().active))); const a = await el(); await click('[data-a=pause], [data-a=togglePause]'); await tick(20 * 60e3); const c = await el(); await click('[data-a=pause], [data-a=togglePause]'); await tick(60e3); const e = await el();
   ok('6 Pause and resume: 20 paused minutes do not count', c - a < 3000 && e - c > 55e3 && e - c < 70e3, [a, c, e]); });
 await test('reload', async () => {
-  await p.locator('.now input').nth(0).fill('47.5'); await tick(400); const was = (await S()).active; await p.reload(); await p.waitForFunction(() => window.__booted); await hash('active'); const now = (await S()).active;
+  await openPage(p, '.dome'); await p.locator('.now input').nth(0).fill('47.5'); await tick(400); const was = (await S()).active; await p.reload(); await p.waitForFunction(() => window.__booted); await hash('active'); const now = (await S()).active;
   ok('7 Refresh keeps workout, typed weight and rest timer', now.id === was.id && JSON.stringify(done(now)) === JSON.stringify(done(was)) && await p.locator('.now input').nth(0).inputValue() === '47.5' && JSON.stringify(now.rest) === JSON.stringify(was.rest));
   const q = await ctx.newPage(); watch(q); await p.close(); p = q; await p.goto(URL_ + '#active'); await p.waitForFunction(() => window.__booted); ok('8 Close and reopen keeps it', (await S()).active.id === was.id && await has('.done-set') === 1, [(await S()).active.id === was.id, await has('[data-a=doneSet]'), p.url()]); });
 await test('guard', async () => {
@@ -111,7 +112,7 @@ await test('units', async () => {
   ok('28 Pounds everywhere in the advice', /88(\.\d)? lb/.test(t) && !/\bkg\b/.test(t), t); await doSet(100, 8); const w = done((await S()).active)[0][1][0].weight; await finish(); await click('[data-a=histEdit]'); await click('.modal form .btn.full'); ok('A past workout in pounds can be saved again unchanged', !await has('.modal') && Math.abs(done((await S()).history.at(-1))[0][1][0].weight - w) < 0.03); ok('Pounds are stored as kilograms', Math.abs(w - 45.36) < 0.01, w); await p.evaluate(() => window.__gym.store.update(s => { s.settings.units = 'kg'; })); });
 await test('language', async () => {
   await gen('push'); await hash('plan'); await click('[data-a=startDraft]');
-  await hash('profile'); await p.selectOption('[data-c=set][data-k=lang]', 'id'); await tick(200); await hash('templates'); const seen = []; for (const r of ['home', 'active', 'workout', 'profile', 'progress', 'coach']) { await hash(r); seen.push(await text('#main')); }
+  await hash('profile'); await p.selectOption('[data-c=set][data-k=lang]', 'id'); await tick(200); await hash('templates'); const seen = []; for (const r of ['home', 'active', 'workout', 'profile', 'progress', 'coach']) { await hash(r); await openPage(p, '.upnext'); seen.push(await text('#main')); }
   ok('20 Indonesian on every screen', /Bagaimana kondisimu hari ini/.test(seen[0]) && /Ubah waktu/.test(seen[1]) && /Titik pemulihan/.test(seen[3]) && !/Tap a muscle|Change time|Restore points|How do you feel/.test(seen.join())); await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); });
 
 // Backups

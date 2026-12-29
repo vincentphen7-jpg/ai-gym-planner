@@ -1,4 +1,5 @@
 // Version 1.5: colour tiles. Big set controls, headline tiles, readable colours in every theme, theme change on upgrade.
+import { openPage } from './pages.mjs';
 import { chromium } from 'playwright';
 const res = [], ok = (n, c, d = '') => res.push([c ? 'PASS' : 'FAIL', n, typeof d === 'string' ? d : JSON.stringify(d)]);
 const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), p = await c.newPage(), errs = [];
@@ -39,7 +40,7 @@ await p.click('[data-a=warmDone]'); await p.waitForTimeout(100); await p.setView
 await p.click('.done-set'); await p.waitForTimeout(200); let a = (await S()).active, s0 = a.exercises[0].sets[0];
 ok('Set done saves those numbers and starts the rest', s0.done && s0.weight === w0 + 2.5 && s0.reps === tgt - 1 && !!a.rest);
 await p.click('#resttile [data-a=restAdj][data-v="15"]'); await p.click('#resttile [data-a=restSkip]'); ok('Skip rest in the tile', !(await S()).active.rest && await p.locator('#resttile #restLeft').count() === 0);
-await p.waitForTimeout(400); await p.click('[data-a=setMore]'); await p.selectOption('.setmore select[id^=rpe]', '8'); await p.click('.done-set'); await p.waitForTimeout(200);
+await p.waitForTimeout(400); await openPage(p, '[data-a=setMore]'); await p.click('[data-a=setMore]'); await p.selectOption('.setmore select[id^=rpe]', '8'); await openPage(p, '.done-set'); await p.click('.done-set'); await p.waitForTimeout(200);
 ok('Effort is saved, and the extra options stay open', (await S()).active.exercises[0].sets[1].rpe === 8 && await p.locator('.setmore').getAttribute('open') !== null);
 await p.click('.cur-ex [data-a=demo]'); await p.waitForTimeout(400); ok('Picture fills the sheet', await p.locator('.poses').evaluate(e => e.offsetWidth > 280 && getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)')); await p.keyboard.press('Escape');
 for (let i = 0; i < 40; i++) { const btn = p.locator('.done-set'); if (await btn.getAttribute('data-a') === 'finishAsk') break; await btn.click(); await p.waitForTimeout(420); }
@@ -72,6 +73,6 @@ for (const theme of ['light', 'dark', 'amoled']) for (const lang of theme === 'l
   ok(`Readable text, ${theme} ${lang}`, !bad.length, bad); ok(`No sideways scroll, ${theme} ${lang}`, !wide.length, wide);
 }
 await p.setViewportSize({ width: 390, height: 844 }); await hash('plan'); await p.click('[data-a=startDraft]'); await p.waitForTimeout(300); await p.click('.done-set'); await p.waitForTimeout(200);
-for (const theme of ['light', 'dark', 'amoled']) { await set(`window.__gym.store.update(s => { s.settings.theme = '${theme}'; })`); await hash('active'); const l = await low(); ok(`Readable workout screen, ${theme}`, !l.length, l); }
+for (const theme of ['light', 'dark', 'amoled']) { await set(`window.__gym.store.update(s => { s.settings.theme = '${theme}'; })`); await hash('active'); const l = []; for (const v of [2, 1, 0]) { await p.click(`.panes [data-v="${v}"]`); await p.waitForTimeout(250); l.push(...await low()); } ok(`Readable workout screen, all three pages, ${theme}`, !l.length, l); }
 ok('No page errors', !errs.length, errs.join(' | '));
 for (const x of res) console.log(x.join('  ')); await b.close(); process.exit(res.some(x => x[0] === 'FAIL') ? 1 : 0);

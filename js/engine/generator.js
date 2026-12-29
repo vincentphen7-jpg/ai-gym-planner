@@ -3,7 +3,7 @@ import { allExercises, getExercise, canDo, MUSCLE_EXPAND, MUSCLE_SIZE, isCardio,
 import { recommend, targetFor } from './progression.js';
 import { recoveryMap, weeklySets, suggestMuscles } from './recovery.js';
 import { uid, clamp, localDate } from './util.js';
-import { isWorking } from './work.js';
+import { isDrop, isMain, isWorking } from './work.js';
 import { setSeconds, transitionSeconds } from './time.js';
 import { PROGRAMME } from '../data/programme.js';
 import { nextProgrammeDay } from './programme.js';
@@ -76,14 +76,14 @@ export function itemSeconds(item, ex, partner = null, partnerEx = null) {
   const warm = sets.filter(s => s.type === 'warmup');
   t += warm.reduce((a, s) => a + setSeconds(ex, reps(s)) + 60, 0);
   if (partner && partnerEx) {
-    const n = Math.max(work.length, partner.sets.filter(s => s.type !== 'warmup').length);
+    const n = Math.max(work.filter(isMain).length, partner.sets.filter(isMain).length);
     t += n * (setSeconds(ex, reps(work[0] || {})) + setSeconds(partnerEx, reps(partner.sets[0] || {})) + 15) + Math.max(0, n - 1) * Math.max(item.rest, partner.rest);
     t += transitionSeconds(ex) + 30;
   } else {
-    t += work.reduce((a, s) => a + setSeconds(ex, reps(s)), 0) + Math.max(0, work.length - 1) * (item.rest || 0);
+    t += work.reduce((a, s) => a + setSeconds(ex, reps(s)), 0) + Math.max(0, work.filter(isMain).length - 1) * (item.rest || 0) + work.filter(isDrop).length * 10;
     t += transitionSeconds(ex);
   }
-  if (item.dropSet) t += setSeconds(ex, item.repMax) + 15;
+  if (item.dropSet && !sets.some(isDrop)) t += setSeconds(ex, item.repMax) + 15;
   return t;
 }
 
@@ -338,7 +338,7 @@ export function mkSet(n, weight, targetReps, type = 'working') {
   return { n, type, weight: weight ?? '', targetReps, reps: '', rpe: '', rir: '', done: false };
 }
 function addSet(item) {
-  const work = item.sets.filter(s => s.type !== 'warmup');
+  const work = item.sets.filter(isMain);
   const last = work[work.length - 1];
   item.sets.push(mkSet(item.sets.length + 1, last?.weight, last?.targetReps || item.repMax));
 }
@@ -545,7 +545,7 @@ export function replaceInPlan(plan, itemUid, newExId, ctx) {
   const item = buildItem(ex, ctx.profile, ctx.history || [], plan.minutes <= 30, [`Replacement for ${old.name}`], old.target);
   item.manual = true; // chosen by the person, so time adjustments touch it last
   const doneSets = old.sets.filter(s => s.done);
-  const work = old.sets.filter(s => s.type !== 'warmup' && !s.done).length || 3;
+  const work = old.sets.filter(s => isMain(s) && !s.done).length || 3;
   item.sets = Array.from({ length: work }, (_, k) => mkSet(k + 1, item.sets[0]?.weight, item.sets[0]?.targetReps));
   item.supersetId = old.supersetId;
   item.replacedFrom = old.exId;
