@@ -2,6 +2,7 @@
 import { getExercise, isTimed } from '../data/exercises.js';
 import { INC, clamp, roundLoad, sum } from './util.js';
 import { isWorking, setVolume } from './volume.js';
+import { isMain } from './work.js';
 
 export function e1rm(weight, reps) {
   weight = +weight; reps = +reps;
@@ -19,6 +20,17 @@ export function increment(ex, profile) {
   if (ex.load === 'machine' && !ex.primary.some(m => LOWER.has(m))) return 2.5; // upper-body stacks: smaller jumps
   return base;
 }
+
+// The weight for a drop: about 20% lighter than the set before, on a step the equipment has. Assisted lifts get more help instead.
+export function dropWeight(ex, weight, profile) {
+  const w = +weight || 0, inc = increment(ex, profile); if (!w) return weight ?? '';
+  if (!inc) return Math.round(w * 0.8 * 2) / 2;
+  if (ex.load === 'abw') return Math.max(w + inc, Math.round(w * 1.25 / inc) * inc);
+  const d = Math.min(w - inc, Math.round(w * 0.8 / inc) * inc);
+  return d > 0 ? Math.round(d * 100) / 100 : w;
+}
+// Advice looks at the sets themselves. A drop is lighter and done tired, so it says nothing about the next weight.
+const withoutDrops = h => { const m = h.sets.filter(isMain); return m.length ? { ...h, sets: m } : h; };
 
 // Sessions (newest first) that contain working sets of this exercise.
 export function exerciseHistory(exId, history) {
@@ -60,7 +72,7 @@ export function steadyWeeks(history, now = Date.now()) {
  * action: new · increase · reps · maintain · decrease · volume · recovery · return · deload · plateau · gym
  */
 export function recommend(ex, repMin, repMax, history, profile = {}, { now = Date.now(), recovery = null } = {}) {
-  const found = exerciseHistory(ex.id, history).filter(h => h.date <= now), { hist, other } = comparable(ex, found, profile.activeGymId);
+  const found = exerciseHistory(ex.id, history).filter(h => h.date <= now).map(withoutDrops), { hist, other } = comparable(ex, found, profile.activeGymId);
   const timed = isTimed(ex);
   if (!hist.length) {
     const w = startingWeight(ex, profile), target = repMax ? Math.round((repMin + repMax) / 2) : repMin;

@@ -2,10 +2,11 @@
 import { getExercise, MUSCLE_RECOVERY_H } from '../data/exercises.js';
 import { clamp } from './util.js';
 import { isWorking, setVolume } from './volume.js';
+import { countSets, isDrop } from './work.js';
 
 export const REGIONS = ['chest', 'upper_chest', 'back', 'lats', 'traps', 'front_delts', 'side_delts', 'rear_delts', 'biceps', 'triceps', 'forearms', 'abs', 'core', 'quads', 'hamstrings', 'glutes', 'calves', 'adductors'];
 // 'rest' = recovery recommended, 'none' = not enough information.
-export const STATUS_COLORS = { ready: '#3ddc84', recent: '#ffd23f', fatigued: '#ff9f1c', high: '#ff4d4d', rest: '#a3123a', none: 'var(--st-none)' };
+export const STATUS_COLORS = { ready: '#3ddc84', recent: '#ffd23f', fatigued: '#ff9f1c', high: '#a87bff', rest: '#5a2ea6', none: 'var(--st-none)' };
 export const STATUS_LABEL = { ready: 'Ready', recent: 'Mostly recovered', fatigued: 'Moderate fatigue', high: 'High fatigue', rest: 'Recovery recommended', none: 'Not enough information' };
 export const CHECKIN_MS = 36 * 3600000;
 
@@ -17,7 +18,7 @@ function effortFactor(s) {
 
 /**
  * Fatigue left in each muscle, 0–100. Each working set adds one unit (half for a secondary muscle), scaled by effort
- * (RPE/RIR) and, a little, by how its volume compares with the person's usual set of that exercise. It fades with
+ * (RPE/RIR; a drop counts for half) and, a little, by how its volume compares with the person's usual set of that exercise. It fades with
  * time, slower for large muscles and for muscles trained on three or more of the last seven days.
  * A check-in (sleep, energy, fatigue, soreness) shifts the score for 36 hours. An estimate, not a measurement.
  */
@@ -31,14 +32,14 @@ export function recoveryMap(history, { custom = [], inputs = {}, now = Date.now(
       for (const m of ex.primary.concat(ex.secondary)) last[m] = Math.min(last[m] ?? Infinity, hrs);
       if (hrs > 90 * 24) continue;
       const u = usual[it.exId] ||= { v: 0, n: 0 };
-      for (const s of work) { u.v += setVolume(ex, s, 75); u.n++; }
+      for (const s of work) if (!isDrop(s)) { u.v += setVolume(ex, s, 75); u.n++; }
       if (hrs <= 240) rows.push({ ex, work, hrs, id: it.exId });
       if (hrs <= 168) ex.primary.forEach(m => (days[m] ||= new Set()).add(Math.floor(h.endedAt / 864e5)));
     }
   }
   for (const { ex, work, hrs, id } of rows) {
-    const mean = usual[id].v / usual[id].n;
-    const f = work.reduce((a, s) => a + effortFactor(s) * (mean > 0 ? clamp(Math.sqrt(setVolume(ex, s, 75) / mean), 0.85, 1.15) : 1), 0);
+    const mean = usual[id].n ? usual[id].v / usual[id].n : 0;
+    const f = work.reduce((a, s) => a + (isDrop(s) ? 0.5 : 1) * effortFactor(s) * (mean > 0 ? clamp(Math.sqrt(setVolume(ex, s, 75) / mean), 0.85, 1.15) : 1), 0);
     const add = (m, k) => { const tau = (MUSCLE_RECOVERY_H[m] || 40) * 0.8 * (1 + 0.1 * Math.max(0, (days[m]?.size || 0) - 2)); load[m] = (load[m] || 0) + f * k * Math.exp(-hrs / tau); };
     ex.primary.forEach(m => add(m, 1)); ex.secondary.forEach(m => add(m, 0.5));
   }
@@ -63,7 +64,7 @@ export function muscleDetail(m, history, { custom = [], inputs = {}, now = Date.
   const r = recoveryMap(history, { custom, inputs, now })[m], recent = [];
   for (const h of [...history].filter(h => h.endedAt && h.endedAt <= now).sort((a, b) => b.endedAt - a.endedAt)) {
     let direct = 0, indirect = 0; const names = new Set();
-    for (const it of h.exercises || []) { const ex = getExercise(it.exId, custom), n = (it.sets || []).filter(isWorking).length; if (!ex || !n) continue; if (ex.primary.includes(m)) { direct += n; names.add(ex.name); } else if (ex.secondary.includes(m)) indirect += n; }
+    for (const it of h.exercises || []) { const ex = getExercise(it.exId, custom), n = countSets(it.sets || []); if (!ex || !n) continue; if (ex.primary.includes(m)) { direct += n; names.add(ex.name); } else if (ex.secondary.includes(m)) indirect += n; }
     if (direct || indirect) recent.push({ date: h.endedAt, direct, indirect, names: [...names] });
     if (recent.length === 3) break;
   }
@@ -78,7 +79,7 @@ export function weeklySets(history, custom = [], now = Date.now(), days = 7) {
     if (!h.endedAt || now - h.endedAt > days * 86400000) continue;
     for (const it of h.exercises || []) {
       const ex = getExercise(it.exId, custom); if (!ex) continue;
-      const n = (it.sets || []).filter(isWorking).length;
+      const n = countSets(it.sets || []);
       ex.primary.forEach(m => sets[m] = (sets[m] || 0) + n);
       ex.secondary.forEach(m => sets[m] = (sets[m] || 0) + n * 0.5);
     }

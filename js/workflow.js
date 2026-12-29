@@ -2,12 +2,12 @@
 import * as store from './store.js';
 import { generateWorkout, estimatePlan, replaceInPlan, buildItem, mkSet, justPlan, limitedIds, warmupFor, cooldownFor, gymEquipSet, finishPlan, fitToDuration, addExtra, alternatives, keyEquipment } from './engine/generator.js';
 import { fitRemaining, pendingSec, resizePlan } from './engine/adjust.js';
-import { activeMs, doneSets, isOpen, openSets, workingSets } from './engine/work.js';
-import { getExercise } from './data/exercises.js';
+import { activeMs, doneSets, isDrop, isMain, isOpen, openSets, workingSets } from './engine/work.js';
+import { getExercise, isTimed } from './data/exercises.js';
 import { syncWeek } from './engine/weekly.js';
 import { sessionStats, compareWithPrevious } from './engine/volume.js';
 import { estimateSession } from './engine/calories.js';
-import { detectPRs, recommend, targetFor, e1rm, exerciseHistory } from './engine/progression.js';
+import { detectPRs, dropWeight, recommend, targetFor, e1rm, exerciseHistory } from './engine/progression.js';
 import { recoveryMap, weeklySets } from './engine/recovery.js';
 import { uid, deepClone, localDate } from './engine/util.js';
 import { setWorkSec } from './engine/calories.js';
@@ -99,9 +99,9 @@ export function repeatSession(h) {
     const e = getExercise(old.exId, c.custom); if (!e) return null;
     const it = buildItem(e, c.profile, c.history, false, ['Repeated from a previous workout'], old.target);
     if (old.repMin && old.repMax) { it.repMin = old.repMin; it.repMax = old.repMax; if (!it.ownRest) it.rest = it.restBase = old.rest ?? it.rest; it.rec = recommend(e, it.repMin, it.repMax, c.history, c.profile); }
-    const n = old.sets.filter(x => x.type !== 'warmup').length + (old.cut || []).filter(x => x.type !== 'warmup').length || it.sets.length;
+    const n = old.sets.filter(isMain).length + (old.cut || []).filter(isMain).length || it.sets.length;
     it.sets = Array.from({ length: n }, (_, k) => mkSet(k + 1, it.rec.weight, targetFor(it.rec, k, it.repMax)));
-    it.supersetId = old.supersetId; it.dropSet = old.dropSet;
+    it.supersetId = old.supersetId; it.dropSet = old.dropSet || old.sets.some(x => x.done && isDrop(x));
     return it;
   }).filter(Boolean);
   delete plan.startedAt; delete plan.endedAt; delete plan.summary; delete plan.wearable; delete plan.pausedMs; delete plan.lastDoneAt; for (const k of ['pausedAt', 'pausedAtLast', 'pauses', 'actual', 'plannedMin', 'planId', 'bodyweight', 'unavailable', 'shortfall', 'rest', 'cur']) delete plan[k];
@@ -126,6 +126,10 @@ export function completeSet(itemUid, idx, vals = {}) {
     const gap = a.lastDoneAt ? now - a.lastDoneAt - pausedSince(a, a.lastDoneAt) : 0;
     if (a.lastDoneAt && gap < 15 * 60000) set.restTaken = Math.max(0, Math.round(gap / 1000 - set.duration));
     a.lastDoneAt = now;
+    // Planned in advance: the drop comes by itself after the last set.
+    if (it.dropSet && set.type !== 'warmup' && !it.sets.some(s => !s.done || isDrop(s)) && canDrop(e)) insertDrop(it, idx, e);
+    // A drop follows at once, so there is no rest and no walk to the next exercise.
+    const drop = it.sets[idx + 1]; if (drop && isDrop(drop) && !drop.done) { a.cur = a.exercises.indexOf(it); a.rest = null; return; }
     // Supersets: go to partner without rest if it still has sets; rest after the pair.
     const partner = it.supersetId ? a.exercises.find(o => o !== it && o.supersetId === it.supersetId && !o.skipped) : null;
     const partnerPending = partner && partner.sets.some(s => !s.done && s.type !== 'warmup');
@@ -144,6 +148,30 @@ export function completeSet(itemUid, idx, vals = {}) {
   });
   return restInfo;
 }
+// ---- drop sets ---- stored as sets of type "drop", right after the set they belong to.
+export const canDrop = e => !!e && !isTimed(e) && e.load !== 'cardio';
+export function dropAfter(it, k, e) {
+  const from = it.sets[k]; return mkSet(k + 2, dropWeight(e, from?.weight, S().profile), Math.max(1, Math.min(+from?.reps || it.repMin || 8, it.repMin || 8)), 'drop');
+}
+function insertDrop(it, k, e) { it.sets.splice(k + 1, 0, dropAfter(it, k, e)); it.sets.forEach((s, i) => { s.n = i + 1; }); }
+// The set a drop can be added to: the last one finished, of this exercise or of the whole workout.
+export function dropTarget(a, itemUid = null) {
+  let best = null;
+  for (const it of a?.exercises || []) if (!itemUid || it.uid === itemUid) it.sets.forEach((s, k) => { if (s.done && (!best || (s.completedAt || 0) >= (best.s.completedAt || 0))) best = { it, s, k }; });
+  if (!best || best.s.type === 'warmup' || best.it.skipped || !canDrop(getExercise(best.it.exId, S().customExercises))) return null;
+  const next = best.it.sets[best.k + 1]; return next && isDrop(next) && !next.done ? null : best;
+}
+export function addDrop(itemUid) {
+  let ok = false;
+  mutateActive(a => {
+    const t = dropTarget(a, itemUid); if (!t) return;
+    insertDrop(t.it, t.k, getExercise(t.it.exId, S().customExercises)); a.cur = a.exercises.indexOf(t.it); a.rest = null; ok = true;
+  });
+  return ok;
+}
+export function cancelDrop(itemUid, k) {
+  mutateActive(a => { const it = a.exercises.find(i => i.uid === itemUid), s = it?.sets[k]; if (!s || s.done || !isDrop(s)) return; it.sets.splice(k, 1); it.sets.forEach((x, i) => { x.n = i + 1; }); });
+}
 export function undoLastSet() {
   let undone = null;
   mutateActive(a => {
@@ -151,6 +179,9 @@ export function undoLastSet() {
     for (const it of a.exercises) it.sets.forEach((s, i) => { if (s.done && (!best || s.completedAt > best.s.completedAt)) best = { it, s, i }; });
     if (!best) return;
     best.s.done = false; delete best.s.completedAt; delete best.s.restTaken; delete best.s.duration;
+    // A drop that was waiting for this set goes away with it.
+    if (!isDrop(best.s)) while (best.it.sets[best.i + 1] && isDrop(best.it.sets[best.i + 1]) && !best.it.sets[best.i + 1].done) best.it.sets.splice(best.i + 1, 1);
+    best.it.sets.forEach((s, i) => { s.n = i + 1; });
     if (best.it.skipped && !best.it.cutAll) best.it.skipped = false;
     a.cur = a.exercises.indexOf(best.it); a.rest = null;
     const prev = a.exercises.flatMap(i => i.sets).filter(s => s.done).sort((x, y) => y.completedAt - x.completedAt)[0];
@@ -183,8 +214,9 @@ export function setRestFor(itemUid, sec, remember) {
 }
 // The set that "copy" takes over: the last finished one of this exercise, else the same set last time.
 export function copySource(it, k) {
-  const mine = it.sets.slice(0, k).filter(s => s.done && s.type !== 'warmup').at(-1); if (mine) return { weight: mine.weight, reps: mine.reps, today: true };
-  const n = it.sets.slice(0, k).filter(s => s.type !== 'warmup').length, l = it.rec?.prev?.sets || [], p = l[Math.min(n, l.length - 1)];
+  if (isDrop(it.sets[k])) return null; // its weight is already worked out from the set before
+  const mine = it.sets.slice(0, k).filter(s => s.done && isMain(s)).at(-1); if (mine) return { weight: mine.weight, reps: mine.reps, today: true };
+  const n = it.sets.slice(0, k).filter(isMain).length, l = it.rec?.prev?.sets || [], p = l[Math.min(n, l.length - 1)];
   return p && it.sets[k]?.type !== 'warmup' ? { weight: p.weight, reps: p.reps, today: false } : null;
 }
 export function togglePause() { mutateActive(a => { if (a.pausedAt) resume(a); else a.pausedAt = Date.now(); }); }
@@ -271,7 +303,7 @@ export function weightAt(sess) {
 export function calories(sess, x = {}) {
   const s = S(); return estimateSession(sess, { weightKg: weightAt(sess), custom: s.customExercises, intensity: s.profile.intensity, profile: s.profile, history: x.strength ? null : s.history, ...x });
 }
-const SUMMARY = 2; // raise when the maths behind a summary changes; older ones are then worked out again from the logged sets
+const SUMMARY = 3; // raise when the maths behind a summary changes; older ones are then worked out again from the logged sets
 export function summaryOf(h) {
   if (h.summary?.v !== SUMMARY) h.summary = buildSummary(h, S().history.filter(x => x.id !== h.id && x.endedAt < h.endedAt));
   return h.summary;

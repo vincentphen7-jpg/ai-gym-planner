@@ -18,7 +18,7 @@ export function progressCard(id, it = null) {
   const best = exerciseRecords(id, s.history, s.customExercises, s.profile.weight), last = exerciseHistory(id, s.history)[0];
   const rows = l => `<ol class="setcol">${l.join('')}</ol>`;
   return `<div class="progcard"><p><b>${T(ACTION[rec.action] || 'Keep the weight')}</b></p><p class="small">${esc(reasonText(rec.reason))}</p>
-    ${last ? `<div class="cols"><div><span class="mute small">${T('Last time')}, ${esc(dateLabel(last.date, { day: 'numeric', month: 'short' }))}</span>${rows(last.sets.map(x => `<li>${setText(e, x.weight, x.reps)}<small>${effort(x)}</small></li>`))}</div>
+    ${last ? `<div class="cols"><div><span class="mute small">${T('Last time')}, ${esc(dateLabel(last.date, { day: 'numeric', month: 'short' }))}</span>${rows(last.sets.map(x => `<li>${x.type === 'drop' ? '↓ ' : ''}${setText(e, x.weight, x.reps)}<small>${effort(x)}</small></li>`))}</div>
       <div><span class="mute small">${T('Aim for today')}</span>${rows((rec.targets || []).map(x => `<li>${setText(e, x.weight, x.reps)}</li>`))}</div></div>` : ''}
     ${best?.maxWeight || best?.maxReps ? `<p class="small mute">${T('Best')}: ${best.maxWeight ? `${W(best.maxWeight.value)} × ${best.maxWeight.reps}` : e.load === 'time' ? fmtDur(best.maxReps.value) : `${best.maxReps.value} ${unit(e)}`}${best.maxE1rm ? ` · ${T('est. 1RM')} ${W(Math.round(best.maxE1rm.value * 2) / 2)}` : ''}</p>` : ''}</div>`;
 }

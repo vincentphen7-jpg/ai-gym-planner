@@ -1,7 +1,8 @@
 // Weekly review: what was trained, what improved, what to do next. Pure.
 import { getExercise } from '../data/exercises.js';
 import { addDays, localDate, sum } from './util.js';
-import { isWorking, sessionStats } from './volume.js';
+import { sessionStats } from './volume.js';
+import { countSets } from './work.js';
 import { activeMs } from './work.js';
 import { e1rm, exerciseHistory } from './progression.js';
 import { limitedIds } from './generator.js';
@@ -26,7 +27,7 @@ export function weekReview({ history, custom = [], profile, weekStart, today = l
   const sets = Object.fromEntries(Object.keys(REVIEW_GROUPS).map(g => [g, 0]));
   const ids = new Set();
   for (const h of cur) for (const it of h.exercises) {
-    const e = getExercise(it.exId, custom), n = it.sets.filter(isWorking).length; if (!e || !n) continue;
+    const e = getExercise(it.exId, custom), n = countSets(it.sets); if (!e || !n) continue;
     ids.add(it.exId);
     for (const [g, ms] of Object.entries(REVIEW_GROUPS)) sets[g] += e.primary.some(m => ms.includes(m)) ? n : e.secondary.some(m => ms.includes(m)) ? n / 2 : 0;
   }

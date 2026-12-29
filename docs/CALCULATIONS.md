@@ -4,6 +4,7 @@ Everything here is an estimate for healthy adults, made on the phone from what w
 
 ## What counts as done (`work.js`)
 - A set counts when it is ticked. A **working set** is a ticked set that is not a warm-up set.
+- A **drop** (set type `drop`) is the tail of the set before it. Its weight and repetitions count for volume, time, calories and records. It is not a set of its own in set counts, adds half a set to the recovery load, and is left out of the advice for the next weight. The suggested weight is about 20% lighter, on a step the equipment has; assisted lifts get more help instead.
 - "Skip" only removes sets that are not ticked. Ticked sets of a skipped exercise count everywhere: volume, time, calories, recovery, weekly sets, records and next-time advice.
 - Exercise status: *completed* (every set), *partial* (some), *skipped* (none), *replaced* (swapped; its ticked sets stay under the old exercise). Deleted sets are counted apart and never treated as skipped.
 

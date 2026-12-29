@@ -49,6 +49,7 @@ const LOADED = new Set(['bb', 'db', 'db1', 'machine', 'cable']); // for these th
 export function setEffort(set, ex, { known = 0, profile = {}, fallback = 7.5 } = {}) {
   const w = +set.weight || 0, reps = +set.reps || +set.targetReps || 0, rpe = loggedRpe(set);
   const loaded = LOADED.has(ex.load) && w > 0 && reps > 0;
+  if (rpe == null && set.type === 'drop') return { rpe: 9, factor: 1, basis: 'load' }; // tired from the set before, so the light weight says nothing
   if (rpe == null && loaded && known > 0) {
     const maxReps = clamp(30 * (known / w - 1), 0, 40);
     return { rpe: clamp(10 - (maxReps - Math.min(reps, 15)), 5, 10), factor: 1, basis: 'load' };

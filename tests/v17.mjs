@@ -1,4 +1,5 @@
 // What is new in 1.7, with real clicks in Chromium: first start, gyms, quick logging, rest timer, progress, privacy and reports.
+import { openPage } from './pages.mjs';
 import { chromium } from 'playwright';
 const URL_ = process.env.APP_URL || 'http://localhost:8080/index.html', b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 let n = 0, fails = 0, ctx, p; const ok = (name, c, info = '') => { n++; if (!c) fails++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${c ? '' : '  ' + JSON.stringify(info)}`); }, errs = [];
@@ -8,7 +9,7 @@ const open = async (state, x = {}, time = '2026-12-22T10:00:00') => {
   if (state) { await p.goto(new URL('manifest.webmanifest', URL_).href); await p.evaluate(s => localStorage.setItem('gymplanner.v1', JSON.stringify(s)), state); }
   await p.goto(URL_); await p.waitForFunction(() => window.__booted);
 };
-const S = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__gym.store.get()))), tick = ms => p.clock.runFor(ms), click = async (s, i = 0) => { await p.locator(s).nth(i).click(); await tick(120); }, text = s => p.locator(s).first().innerText(), has = s => p.locator(s).count();
+const S = () => p.evaluate(() => JSON.parse(JSON.stringify(window.__gym.store.get()))), tick = ms => p.clock.runFor(ms), click = async (s, i = 0) => { await openPage(p, s); await p.locator(s).nth(i).click(); await tick(120); }, text = s => p.locator(s).first().innerText(), has = s => p.locator(s).count();
 const hash = async h => { await p.evaluate(h => { location.hash = h; }, h); await p.waitForTimeout(40); await tick(120); }, test = async (name, f) => { try { await f(); } catch (e) { ok(name, false, 'threw: ' + e.message.split('\n').slice(0, 4).join(' ')); await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); } };
 
 // ---- first start ----
@@ -50,8 +51,8 @@ await open(trained); await test('sets', async () => {
   await pick(); await hash('plan'); await click('[data-a=startDraft]'); const it = (await S()).active.exercises[0]; ok('The exercise with history comes first', it.exId === 'machine_chest_press' && !!it.rec.prev); ok('A warm-up set has nothing to copy', it.sets[0].type === 'warmup' && await has('[data-a=copySet]') === 0); await tick(500); await click('[data-a=doneSet]'); await tick(500);
   await click('[data-a=copySet]'); ok('Copy last time', await w().inputValue() === '45' && await r().inputValue() === '6'); await w().fill('42.5'); await r().fill('11'); await tick(500); await click('[data-a=doneSet]');
   await click('[data-a=copySet]'); ok('Copy the set before', await w().inputValue() === '42.5' && await r().inputValue() === '11'); await p.reload(); await p.waitForFunction(() => window.__booted); ok('Copied values survive a reload', await r().inputValue() === '11');
-  await click('.now [data-a=stepW]', 1); ok('Big plus uses the normal step', await w().inputValue() === '45'); ok('The next exercise is shown', (await text('.nextup')).length > 6);
-  const k = (await S()).active.exercises[0].sets.length; await p.getByRole('button', { name: /Remove set/ }).click(); await tick(100); const s = await S(); ok('Remove a set that is not done', s.active.exercises[0].sets.length === k - 1 && s.active.exercises[0].sets[1].done); });
+  await click('.now [data-a=stepW]', 1); ok('Big plus uses the normal step', await w().inputValue() === '45'); ok('The next exercise is shown in the plan', await has('.upnext li') > 1);
+  const k = (await S()).active.exercises[0].sets.length; await click('[data-a=delSet]'); await tick(100); const s = await S(); ok('Remove a set that is not done', s.active.exercises[0].sets.length === k - 1 && s.active.exercises[0].sets[1].done); });
 await test('rest', async () => {
   await tick(500); await click('[data-a=doneSet]'); await tick(5000); await click('[data-a=restHold]'); const t = await text('#restLeft'); await tick(60000); ok('Pausing only the rest holds its time, the workout runs on', await text('#restLeft') === t, [t, await text('#restLeft')]);
   await click('[data-a=restAdj][data-v="15"]'); await hash('progress'); await tick(1000); const held = await text('#restLeft'); await p.reload(); await p.waitForFunction(() => window.__booted); ok('It stays paused on other tabs and after a reload', held !== t && await text('#restLeft') === held, [t, held]);
@@ -63,7 +64,7 @@ await open(trained); await test('own rest', async () => {
   await pick(); await hash('plan'); await click('[data-a=startDraft]'); await click('[data-a=restAsk]'); await click('[data-a=restPick][data-v="150"]'); await p.check('[name=keep]'); await click('.modal .btn.full'); let s = await S(); ok('Rest for this exercise, remembered', s.active.exercises[0].rest === 150 && s.profile.restFor.machine_chest_press === 150 && /2:30/.test(await text('#resttile')));
   await click('[data-a=doneSet]'); await tick(500); await click('[data-a=doneSet]'); ok('The timer uses it', (await S()).active.rest.total === 150); await hash('profile'); await click('[data-a=restForget]'); ok('And can be forgotten in Profile', !Object.keys((await S()).profile.restFor).length); });
 await test('keyboard', async () => {
-  await hash('active'); await p.locator('.notes').focus(); await p.evaluate(() => { window.scrollTo(0, 0); Object.defineProperty(visualViewport, 'height', { get: () => 480, configurable: true }); visualViewport.dispatchEvent(new Event('resize')); }); await tick(300); await p.waitForTimeout(100);
+  await hash('active'); await openPage(p, '.notes'); await p.locator('.notes').focus(); await p.evaluate(() => { window.scrollTo(0, 0); Object.defineProperty(visualViewport, 'height', { get: () => 480, configurable: true }); visualViewport.dispatchEvent(new Event('resize')); }); await tick(300); await p.waitForTimeout(100);
   const box = await p.locator('.notes').boundingBox(); ok('With a phone keyboard the field is moved into view', box.y > 40 && box.y + box.height < 480 && await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb')) === '364px', box);
   await click('[data-a=timeLeft]'); await p.locator('#timeM').focus(); await tick(300); const f = await p.locator('#timeM').boundingBox(); ok('Also inside a sheet', f.y + f.height < 480, f); await p.keyboard.press('Escape'); });
 

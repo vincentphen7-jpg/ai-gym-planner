@@ -1,4 +1,5 @@
 // Checks for version 1.2 (movement pictures). Run like scenarios.mjs. Uses the real service worker.
+import { openPage } from './pages.mjs';
 import { chromium } from 'playwright';
 import { EXERCISES } from '../js/data/exercises.js';
 import { mediaFor, ARTS, videoSearch } from '../js/data/media.js';
@@ -41,7 +42,7 @@ await p.locator('[data-a=progOpen]').first().click(); await p.waitForTimeout(300
 await p.locator('[data-a=startDraft]').first().click(); await p.waitForTimeout(300); await shot('active');
 await p.locator('.cur [data-a=demo]').click(); await p.waitForTimeout(300); ok('Active workout opens the picture', await p.locator('.poses svg').count() === 2);
 await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-await p.locator('.cur [data-a=replace]').click(); await p.locator('[data-a=repReason]').first().click(); await p.waitForTimeout(200); ok('Replacement choices show thumbnails', await p.locator('.modal .rowlink .thumb').count() > 0); await shot('replace');
+await openPage(p, '.cur [data-a=replace]'); await p.locator('.cur [data-a=replace]').first().click(); await p.locator('[data-a=repReason]').first().click(); await p.waitForTimeout(200); ok('Replacement choices show thumbnails', await p.locator('.modal .rowlink .thumb').count() > 0); await shot('replace');
 await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
 
 // Overflow, Indonesian, light theme, reduced motion

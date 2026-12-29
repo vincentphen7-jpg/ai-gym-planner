@@ -1,7 +1,7 @@
 // Training volume calculations (pure).
 import { getExercise, PATTERNS, isTimed } from '../data/exercises.js';
 import { sum } from './util.js';
-import { isDone, isWorking, itemStatus } from './work.js';
+import { countSets, isDone, isDrop, isWorking, itemStatus } from './work.js';
 export { isWorking };
 
 export const LOAD_CLASS = { bb: 'free', db: 'free', db1: 'free', machine: 'machine', cable: 'machine', bw: 'bodyweight', wbw: 'bodyweight', abw: 'bodyweight', band: 'other', time: 'other', cardio: 'other' };
@@ -37,19 +37,19 @@ export function sessionStats(session, custom = [], bodyweight = 75) {
     if (!ex) continue;
     const done = (it.sets || []).filter(isDone), status = itemStatus(it, !!session.endedAt || !session.startedAt);
     statuses[status]++;
-    const work = done.filter(isWorking);
+    const work = done.filter(isWorking), nSets = countSets(done);
     const vol = sum(work, s => setVolume(ex, s, bodyweight));
     const reps = sum(work, s => +s.reps);
-    totalVol += vol; totalReps += reps; workSets += work.length; totalSets += done.length;
+    totalVol += vol; totalReps += reps; workSets += nSets; totalSets += done.length;
     byClass[LOAD_CLASS[ex.load] || 'other'] += vol;
     for (const s of work) {
       if (+s.weight > 0) { wSum += +s.weight; wN++; }
-      if (s.restTaken) { restSum += s.restTaken; restN++; }
+      if (s.restTaken && !isDrop(s)) { restSum += s.restTaken; restN++; }
     }
-    for (const m of ex.primary) { perMuscle[m] = (perMuscle[m] || 0) + vol; setsPerMuscle[m] = (setsPerMuscle[m] || 0) + work.length; }
-    for (const m of ex.secondary) setsPerMuscle[m] = (setsPerMuscle[m] || 0) + work.length * 0.5;
+    for (const m of ex.primary) { perMuscle[m] = (perMuscle[m] || 0) + vol; setsPerMuscle[m] = (setsPerMuscle[m] || 0) + nSets; }
+    for (const m of ex.secondary) setsPerMuscle[m] = (setsPerMuscle[m] || 0) + nSets * 0.5;
     const best = work.reduce((b, s) => (+s.weight > (b?.weight ?? -1) ? s : b), null);
-    perEx.push({ uid: it.uid, exId: ex.id, name: ex.name, volume: vol, sets: work.length, reps, best, status, removedSets: it.removedSets || 0, loadClass: LOAD_CLASS[ex.load] });
+    perEx.push({ uid: it.uid, exId: ex.id, name: ex.name, volume: vol, sets: nSets, reps, best, status, removedSets: it.removedSets || 0, loadClass: LOAD_CLASS[ex.load] });
   }
   const durMin = session.endedAt && session.startedAt ? Math.max(1, (session.endedAt - session.startedAt - (session.pausedMs || 0)) / 60000) : null;
   return {

@@ -15,6 +15,7 @@ import { tileArt } from './demo.js';
 import { begin } from './start.js';
 import { checkinRow } from './recovery.js';
 import { go, updateReady } from '../app.js';
+import { setPane } from './active.js';
 
 export const QUICK_CATS = ['ai', 'push', 'pull', 'legs', 'upper', 'lower', 'full', 'chest_tri', 'back_bi', 'shoulders_arms', 'cardio'];
 let quick = { minutes: null };
@@ -67,9 +68,9 @@ export function renderHome() {
   </section>
   <div class="bento">
     <a class="tile sky sess" href="#review"><span><b class="num">${count}/${target}</b>${T(target === 1 ? 'session' : 'sessions')}</span>${ring(count / target)}</a>
-    <a class="tile rose" href="#workout"><span>${T('Ready, estimated')}</span><b class="mid">${ready.length ? esc(cap(ready.slice(0, 3).map(g => T(cap(g)).toLowerCase()).join(', '))) : T('Rest first')}</b></a>
+    <a class="tile lime" href="#workout"><span>${T('Ready, estimated')}</span><b class="mid">${ready.length ? esc(cap(ready.slice(0, 3).map(g => T(cap(g)).toLowerCase()).join(', '))) : T('Rest first')}</b></a>
     <a class="tile navy" href="#progress"><span>${lift ? esc(lift.name) : T('Your best lift')}</span><b class="mid">${lift ? `${W(lift.weight)}${lift.step > 0 ? ` <small>+${wNum(lift.step)}</small>` : ''}` : T('Shows up after your first workout')}</b></a>
-    <a class="tile lilac" href="#coach"><span class="hd">${T('Ask the coach')}${BUBBLE}</span><span>"${T('How many sets for chest?')}"</span></a>
+    <a class="tile lime" href="#coach"><span class="hd">${T('Ask the coach')}${BUBBLE}</span><span>"${T('How many sets for chest?')}"</span></a>
   </div>
   <nav class="row wrap others" aria-label="${T('Something else?')}"><a class="btn ghost" href="#workout">${T('Choose it myself')}</a><a class="btn ghost" href="#programme">${T('Upper/Lower programme')}</a></nav>
   <section class="card">
@@ -120,7 +121,7 @@ export function weekCard() {
 on('quickPick', el => { quick[el.dataset.name] = el.dataset.name === 'minutes' ? +el.dataset.v : el.dataset.v; go(); });
 on('startRec', el => begin(() => wf.generate({ minutes: quick.minutes || S().profile.sessionMin || 45, category: el.dataset.cat })));
 on('viewRec', el => { wf.generate({ minutes: quick.minutes || S().profile.sessionMin || 45, category: el.dataset.cat }); go('plan'); });
-on('goActive', () => go('active'));
+on('goActive', () => { setPane(0); go('active'); });
 on('goGen', () => go('workout'));
 on('openSummary', el => { store.update(st => { st.lastSummaryId = el.dataset.id; }); go('summary'); });
 on('pickGym', () => import('./workout.js').then(m => m.gymPicker()));
