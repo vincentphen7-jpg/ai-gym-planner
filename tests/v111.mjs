@@ -25,7 +25,7 @@ for (const gym of d.gyms) for (const day of Object.keys(DAYS)) for (const v of [
   const profile = { ...d.profile, experience: 'intermediate', injuries: part ? [part] : [], limitLevel: part ? { [part]: 'full' } : {} };
   const p = buildProgrammePlan(day, v, { profile, gym, now, history: [did(day, 30)] }), l = p.exercises.map(i => i.exId), no = limitedIds(profile), eq = gymEquipSet(gym); sessions++;
   if (!l.length || new Set(l).size < l.length || l.some(x => no.has(x) || !canDo(getExercise(x), eq)) || p.estimate.totalMin > (v === 60 ? 62 : 42)) bad.push([gym.name, day, v, part, Math.round(p.estimate.totalMin), l.join()]);
-  if (!part && gym === d.gyms[0] && l.join() !== [...DAYS[day].short, ...(v === 60 ? DAYS[day].long : [])].map(i => i.id).join()) own.push([day, l.join()]);
+  if (!part && gym === d.gyms[0] && l.join() !== [...DAYS[day].short, ...(v === 60 ? DAYS[day].long : [])].map(i => i.id).concat(DAYS[day].cardio ? 'bike' : []).join()) own.push([day, l.join()]);
 }
 ok(`${sessions} sessions: filled, nothing repeated, limited or missing at the gym, and in time`, !bad.length, bad.slice(0, 6));
 ok('A full gym gets every day as written', !own.length, own);

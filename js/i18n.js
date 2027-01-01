@@ -272,6 +272,30 @@ const ID = {
   "left out: limitation": "dilewati: keterbatasan",
   "Upper/Lower programme": "Program Atas/Bawah",
   "Programmes": "Program",
+  "Muscle Growth programme": "Program Pembentukan Otot",
+  "For muscle growth": "Untuk menambah otot",
+  "The most complete one for building muscle: every big muscle gets 10 or more sets a week, spread over two days.": "Yang paling lengkap untuk membentuk otot: tiap otot besar mendapat 10 set atau lebih per minggu, dibagi dua hari.",
+  "10 or more sets per muscle a week gave more growth than fewer sets (American College of Sports Medicine, 2026). You reach that with the 60 minute versions.": "10 set atau lebih per otot per minggu memberi hasil lebih besar daripada set yang lebih sedikit (American College of Sports Medicine, 2026). Kamu mencapainya dengan versi 60 menit.",
+  "How the days are split matters little when the total is the same, so each session stays short enough to keep up.": "Pembagian hari tidak banyak berpengaruh kalau totalnya sama, jadi tiap sesi dibuat cukup singkat supaya bisa dijalani terus.",
+  "Adding a little weight or a repetition over time does the work. You do not have to go until you fail.": "Yang membuat hasil adalah menambah sedikit beban atau repetisi dari waktu ke waktu. Tidak perlu sampai gagal angkat.",
+  "Fat Loss programme": "Program Turun Lemak",
+  "For fat loss": "Untuk turun lemak",
+  "Weights to keep your muscle, then easy cardio to burn more, in the same session.": "Angkat beban untuk menjaga otot, lalu kardio ringan untuk membakar lebih banyak, dalam satu sesi.",
+  "Weights and cardio together took off about 1 kg more fat than weights alone (2025 review of studies).": "Beban dan kardio bersama menurunkan sekitar 1 kg lemak lebih banyak daripada beban saja (tinjauan penelitian 2025).",
+  "Lifting while you eat less means you lose more fat and less muscle than with a diet alone (25 trials, 2025 review).": "Angkat beban sambil makan lebih sedikit membuat lemak turun lebih banyak dan otot hilang lebih sedikit daripada diet saja (25 penelitian, tinjauan 2025).",
+  "Food decides most of it: eat a little less than you use, with enough protein. Without that, no programme takes off much fat.": "Makanan paling menentukan: makan sedikit di bawah kebutuhanmu, dengan protein cukup. Tanpa itu, tidak ada program yang banyak menurunkan lemak.",
+  "Why this works": "Kenapa ini berhasil",
+  "Easy cardio": "Kardio ringan",
+  "you can still talk": "masih bisa bicara",
+  "Easy cardio after the weights, to burn more without hurting your lifting": "Kardio ringan setelah beban, untuk membakar lebih banyak tanpa mengganggu angkatanmu",
+  "Upper 1": "Atas 1",
+  "Upper 2": "Atas 2",
+  "Lower 1": "Bawah 1",
+  "Lower 2": "Bawah 2",
+  "Fat Loss 1": "Turun Lemak 1",
+  "Fat Loss 2": "Turun Lemak 2",
+  "Fat Loss 3": "Turun Lemak 3",
+  "Fat Loss 4": "Turun Lemak 4",
   "Ready-made programmes": "Program siap pakai",
   "All programmes": "Semua program",
   "Suggested for you": "Disarankan untukmu",
@@ -803,6 +827,7 @@ const PATTERNS = [
   [/^Today's session is done\. This one is next in your programme\.$/, 'Latihan hari ini sudah selesai. Ini sesi berikutnya di programmu.'],
   [/^Today is a rest day in your programme\..*$/, 'Hari ini jadwal istirahat. Kalau tetap mau latihan, ini sesi berikutnya.'],
   [/^Today's session from your programme: (.+)\.$/, 'Sesi hari ini dari programmu: $1.'],
+  [/^No suitable cardio machine: walk briskly for (\d+) minutes.*$/, 'Tidak ada mesin kardio yang cocok: jalan cepat $1 menit setelahnya kalau bisa.'],
   [/^Part of your programme: (.+)$/, 'Bagian dari programmu: $1'],
   [/^Today's session from your weekly plan: (.+)\.$/, 'Sesi hari ini dari jadwal mingguanmu: $1.'],
 ];
@@ -835,7 +860,7 @@ export const ML = m => T(MUSCLE_LABEL[m] || m);
 export const EL = e => T(EQUIP_LABEL[e] || e);
 // Names the app made itself ("Chest & Triceps") follow the language, also when they were saved in the other one. Your own names stay.
 const OWN_NAMES = ['Push Day', 'Pull Day', 'Leg Day', 'Upper Body', 'Lower Body', 'Full Body', 'Chest & Triceps', 'Back & Biceps', 'Shoulders & Arms', 'Chest & Back', 'Custom Workout', 'AI Recommended Workout', 'Cardio',
-  'Upper A', 'Lower A', 'Upper B', 'Lower B', 'Arms, shoulders & cardio', 'Upper/Lower programme', 'Full Body A', 'Dumbbells A', 'Strength A', 'Full Body B', 'Dumbbells B', 'Strength B', 'Full Body C', 'Dumbbells C', 'Strength C', 'Full Body 1', 'Full Body 2', 'Main Gym', 'Office Gym', 'Hotel Gym', 'Home Gym', 'New Gym'];
+  'Upper A', 'Lower A', 'Upper B', 'Lower B', 'Arms, shoulders & cardio', 'Upper/Lower programme', 'Full Body A', 'Dumbbells A', 'Strength A', 'Full Body B', 'Dumbbells B', 'Strength B', 'Full Body C', 'Dumbbells C', 'Strength C', 'Full Body 1', 'Full Body 2', 'Upper 1', 'Upper 2', 'Lower 1', 'Lower 2', 'Fat Loss 1', 'Fat Loss 2', 'Fat Loss 3', 'Fat Loss 4', 'Main Gym', 'Office Gym', 'Hotel Gym', 'Home Gym', 'New Gym'];
 const OLD_ID = { 'Custom Workout': ['Workout Kustom'], 'AI Recommended Workout': ['Workout Rekomendasi AI'] }; // how versions up to 1.8 wrote them
 let toEnglish = null;
 const english = s => { toEnglish ||= new Map([...Object.values(MUSCLE_LABEL), ...OWN_NAMES].flatMap(k => [ID[k], ...(OLD_ID[k] || [])].filter(Boolean).map(v => [v, k]))); return toEnglish.get(s) || s; };
