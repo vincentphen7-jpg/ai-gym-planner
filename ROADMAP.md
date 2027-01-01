@@ -1,6 +1,6 @@
 # Roadmap
 
-What is left after 1.10.0. Nothing here is promised.
+What is left after 1.10.1. Nothing here is promised.
 
 ## To check on real devices
 - iPhone (Safari, installed app) and Android: the keyboard, the rest timer with a locked screen and in low power mode, the optional rest message.

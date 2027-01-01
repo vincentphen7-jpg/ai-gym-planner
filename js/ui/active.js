@@ -1,7 +1,7 @@
 import * as store from '../store.js';
 import * as wf from '../workflow.js';
 import { T, ML, locale } from '../i18n.js';
-import { esc, S, on, W, wNum, ex, howTo, plainLine, modal, closeModal, toast, $, beep, haptic, unlockAudio, units } from './common.js';
+import { esc, S, on, W, wNum, ex, howTo, plainLine, modal, closeModal, toast, removed, $, beep, haptic, unlockAudio, units } from './common.js';
 import { fmtDur, fromDisplay, toDisplay } from '../engine/util.js';
 import { isDrop, isMain, isOpen, nextOpen } from '../engine/work.js';
 import { progressCard, reasonText } from './exercise.js';
@@ -31,6 +31,7 @@ export function renderActive() {
   const later = a.exercises.findIndex((o, i) => i > a.cur && isOpen(o)), nextIdx = later >= 0 ? later : a.exercises.findIndex((o, i) => i !== a.cur && isOpen(o));
   const firstPending = nextOpen(it);
   const prev = it?.rec?.prev, pending = firstPending >= 0 ? it.sets[firstPending] : null;
+  const ownDone = it && wf.lastDone(a, it.uid);
   const range = it && (it.repMin === it.repMax ? it.repMin : it.repMin + '–' + it.repMax);
   return `<div class="active${a.pausedAt ? ' paused' : ''}" data-pane="${pane}">
   <header class="atop">
@@ -45,7 +46,7 @@ export function renderActive() {
   ${it && e ? `<div class="cur">
     <div class="stage">
     <div class="setno"><b>${pending ? setName(it, firstPending) : T(it.skipped ? 'Rest of this exercise skipped' : 'All sets done')}</b>
-      <span class="pills" aria-hidden="true">${it.sets.map((s, k) => `<i class="${s.done ? 'on' : k === firstPending ? 'now' : ''}"></i>`).join('')}</span></div>
+      <span class="pills" aria-hidden="true">${it.sets.map((s, k) => `<i class="${s.done ? 'on' : k === firstPending ? 'now' : ''}"></i>`).join('')}</span>${fixBtn(ownDone || wf.lastDone(a), 'soft', it)}</div>
     <section class="cur-ex"><h2${e.name.length > 18 ? ' class="long"' : ''}>${esc(e.name)}</h2>${plainLine(e)}
       <div><p>${pending?.type === 'warmup' ? T('Light, only to get ready') : pending && isDrop(pending) ? T('No rest. Go on until it is almost too heavy.') : `${T('Target')} ${range} · RPE ${it.rpe?.join('–') || '7–8'}`}${it.supersetId ? ` · ${T('Superset')}${partner ? ' + ' + esc(ex(partner.exId)?.name || '') : ''}` : ''}</p>
       <button class="soft" data-a="demo" data-id="${e.id}">${T('How to do it')}</button></div></section>
@@ -177,7 +178,7 @@ on('setMore', el => { const d = el.parentElement; d.open = !d.open; store.update
 // The other sets: finished ones, and later ones that can be ticked out of order.
 function setRow(it, e, s, k) {
   const typed = s.typed || {}, at = typedAttr(it, k), loaded = hasLoad(e);
-  if (s.done) return `<div class="srow done">${typeBadge(it, s, k)}<span class="sv">${loaded && s.weight !== '' ? wNum(s.weight) + ' ' + units() + ' × ' : ''}${s.reps} ${repsLabel(e)}${s.rpe ? ' · RPE ' + s.rpe : ''}${s.rir !== '' && s.rir != null ? ' · RIR ' + s.rir : ''}</span><button class="mini" data-a="editSet" data-uid="${it.uid}" data-k="${k}" aria-label="${T('Edit set')}">✎</button></div>`;
+  if (s.done) return `<button class="srow done" data-a="editSet" data-uid="${it.uid}" data-k="${k}">${typeBadge(it, s, k)}<span class="sv">${loaded && s.weight !== '' ? wNum(s.weight) + ' ' + units() + ' × ' : ''}${s.reps} ${repsLabel(e)}${s.rpe ? ' · RPE ' + s.rpe : ''}${s.rir !== '' && s.rir != null ? ' · RIR ' + s.rir : ''}</span><small>✎ ${T('Edit')}</small></button>`;
   return `<div class="srow" data-row="${it.uid}-${k}">
     ${typeBadge(it, s, k)}
     ${loaded ? `<label class="fld"><input type="number" inputmode="decimal" step="any" id="w-${it.uid}-${k}" ${at('w')} value="${esc(typed.w ?? wNum(s.weight))}" aria-label="${T('Weight')}"><small>${weightLabel(e)}</small></label>` : `<span class="fld bw">${T('BW')}</span>`}
@@ -247,7 +248,7 @@ export function renderRest() {
 }
 // The words are there twice: dark on the light part, white on the blue. The blue layer is cut off at the level it has drained to.
 function restScreen(a) {
-  const it = a.exercises[a.cur], e = it && ex(it.exId), k = nextOpen(it), s = it?.sets[k], drop = dropBtn(wf.dropTarget(a), 'wide', it);
+  const it = a.exercises[a.cur], e = it && ex(it.exId), k = nextOpen(it), s = it?.sets[k], drop = dropBtn(wf.dropTarget(a), 'wide', it) + fixBtn(wf.lastDone(a), 'wide', it);
   const kg = s && (s.typed?.w ?? wNum(s.weight)), reps = s && ((s.typed?.r ?? s.reps) || s.targetReps);
   const words = `<p>${s && !isWarm(s) ? T('When the colour is gone, set {0} starts.', setNo(it, k)) : T('When the blue is gone, your rest is over.')}</p><b class="left"></b>
     <div>${s ? `<span>${isWarm(s) ? T('Warm-up set') : `${T('Set')} ${setNo(it, k)}`} · ${esc(e?.name || it.name)}</span><strong>${hasLoad(e) && kg !== '' ? `${esc(kg)} ${units()}, ` : ''}${esc(reps)} ${repsLabel(e)}</strong>` : ''}</div>`;
@@ -354,22 +355,46 @@ on('demo', el => {
   const e = ex(el.dataset.id); const d = howTo(e);
   modal(`<h2>${esc(e.name)}</h2>${plainLine(e)}${movement(e)}<ol class="steps">${d.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><div class="demo">${exerciseDiagram(e, [T('Front'), T('Back')])}</div><p><b>${T('Breathing')}:</b> ${esc(d.breathing)}</p><p class="mute small">${d.safety.map(esc).join(' · ')}</p>`);
 });
-on('editSet', el => {
-  const a = S().active; const it = a.exercises.find(i => i.uid === el.dataset.uid); const s = it.sets[+el.dataset.k];
-  modal(`<h2>${T('Edit set')}</h2><form data-s="saveSetEdit" class="form" data-uid="${it.uid}" data-k="${el.dataset.k}">
-    <label>${T('Weight')} (${units()})<input name="weight" type="number" step="any" min="0" inputmode="decimal" value="${wNum(s.weight)}"></label>
-    <label>${T('Repetitions')}<input name="reps" type="number" inputmode="numeric" value="${esc(s.reps)}"></label>
-    <label>RPE<input name="rpe" type="number" step="0.5" min="1" max="10" value="${esc(s.rpe)}"></label>
-    <label>RIR<input name="rir" type="number" min="0" max="10" value="${esc(s.rir)}"></label>
-    <button class="btn full">${T('Save')}</button></form>`);
-});
-on('saveSetEdit', f => {
-  const fd = new FormData(f);
-  wf.mutateActive(a => { const it = a.exercises.find(i => i.uid === f.dataset.uid); const s = it.sets[+f.dataset.k];
-    const w = num(fd.get('weight'), 0, 2000);
-    s.weight = w === '' ? '' : Math.round(fromDisplay(w, units()) * 100) / 100; s.reps = num(fd.get('reps'), 0, 9999) || 0; s.rpe = num(fd.get('rpe'), 1, 10); s.rir = num(fd.get('rir'), 0, 10); delete s.duration; });
-  closeModal(); go();
-});
+// Corrects a finished set: its numbers, its kind, or that it was done at all. The other finished sets of the exercise are one tap away.
+function editSheet(uid, k) {
+  const it = S().active?.exercises.find(i => i.uid === uid), s = it?.sets[k], e = it && ex(it.exId); if (!s?.done || !e) return;
+  const done = it.sets.map((x, i) => i).filter(i => it.sets[i].done), at = `data-uid="${uid}" data-k="${k}"`, canDrop = k > 0 && wf.canDrop(e);
+  const num = (name, label, v, x) => `<label>${label}<input name="${name}" type="number" value="${esc(v)}" data-was="${esc(v)}" ${x}></label>`;
+  modal(`<h2>${T('Edit set')}</h2><p class="mute">${esc(e.name)} · ${setName(it, k)}</p>
+    ${done.length > 1 ? `<div class="chips">${done.map(i => `<button class="chip${i === k ? ' on' : ''}" data-a="editOther" data-uid="${uid}" data-k="${i}" aria-pressed="${i === k}">${typeLabel(it, it.sets[i], i)} · ${setValue(e, it.sets[i])}</button>`).join('')}</div>` : ''}
+    <form data-s="saveSetEdit" class="form" id="setEdit" ${at}>
+    <div class="grid2 form">${hasLoad(e) ? num('weight', `${T('Weight')} (${weightLabel(e)})`, wNum(s.weight), 'step="any" min="0" inputmode="decimal"') : ''}${num('reps', ['time', 'cardio'].includes(e.load) ? repsLabel(e) : T('Repetitions'), s.reps, 'min="0" inputmode="numeric"')}</div>
+    <label>${T('Type')}<select name="type">${SET_TYPES.filter(([t]) => t !== 'drop' || canDrop || s.type === 'drop').map(([t, l]) => `<option value="${t}" ${s.type === t ? 'selected' : ''}>${T(l)}</option>`).join('')}</select></label>
+    <div class="grid2 form">${num('rpe', 'RPE', s.rpe ?? '', 'step="0.5" min="1" max="10" inputmode="decimal"')}${num('rir', 'RIR', s.rir ?? '', 'min="0" max="10" inputmode="numeric"')}</div>
+    <button class="btn full">${T('Save')}</button></form>
+    <div class="row wrap">${wf.droppable({ it, s, k }) ? `<button class="btn small ghost" data-a="editDrop" ${at}>+ ${T('Drop set after this')}</button>` : ''}
+    ${isDrop(s) && it.sets.length > 1 ? `<button class="btn small ghost" data-a="editRemove" ${at}>${T('Remove this drop set')}</button>` : `<button class="btn small ghost" data-a="editReopen" ${at}>↶ ${T('Not done yet')}</button>`}</div>`);
+}
+// "50 × 10", or only the reps when there is no weight.
+const setValue = (e, s) => `${hasLoad(e) && s.weight !== '' && s.weight != null ? wNum(s.weight) + ' × ' : ''}${s.reps}`;
+// The way to the last finished set. When the app has already moved on, the small one says "Previous" and the wide one names the exercise.
+function fixBtn(t, cls, shown) {
+  const e = t && ex(t.it.exId); if (!e) return '';
+  return `<button class="${cls} fixbtn" data-a="editSet" data-uid="${t.it.uid}" data-k="${t.k}" aria-label="${T('Edit set')}: ${esc(setValue(e, t.s))}, ${esc(e.name)}">✎ ${cls === 'wide' ? `${T('Edit')}: ${setValue(e, t.s)}${t.it !== shown ? `<span>· ${esc(e.name)}</span>` : ''}` : t.it !== shown ? T('Previous') : setValue(e, t.s)}</button>`;
+}
+function saveSetForm(f) {
+  if (!f) return; const vals = { type: f.type.value };
+  const read = (k, lo, hi) => { const el = f.elements[k]; return !el || el.value === el.dataset.was ? undefined : num(el.value, lo, hi); }; // what was not touched keeps its exact value
+  const w = read('weight', 0, 2000), r = read('reps', 0, 9999), rpe = read('rpe', 1, 10), rir = read('rir', 0, 10);
+  if (w !== undefined) vals.weight = w === '' ? '' : Math.round(fromDisplay(w, units()) * 100) / 100;
+  if (r !== undefined) vals.reps = r || 0;
+  if (rpe !== undefined) vals.rpe = rpe; if (rir !== undefined) vals.rir = rir;
+  wf.editDoneSet(f.dataset.uid, +f.dataset.k, vals);
+}
+// Each of these keeps what was typed in the sheet first.
+const keepForm = () => saveSetForm($('#setEdit'));
+on('editSet', el => editSheet(el.dataset.uid, +el.dataset.k));
+on('editOther', el => { keepForm(); go(); editSheet(el.dataset.uid, +el.dataset.k); });
+on('saveSetEdit', f => { saveSetForm(f); closeModal(); go(); });
+const toSet = () => { clearRestNote(); closeModal(); setPane(0); go(); window.scrollTo(0, 0); };
+on('editDrop', el => { keepForm(); wf.addDrop(el.dataset.uid, +el.dataset.k); toSet(); });
+on('editReopen', el => { keepForm(); wf.reopenSet(el.dataset.uid, +el.dataset.k); toSet(); });
+on('editRemove', el => { const back = wf.removeDoneDrop(el.dataset.uid, +el.dataset.k); closeModal(); go(); if (back) removed(T('Drop set removed'), () => { back(); go(); }); });
 // Shared with editing a past workout.
 export function actualFields(h) {
   const v = k => h.actual?.[k] ?? '', p = k => k === 'warmup' ? h.warmup?.minutes : h.cooldownOn ? h.cooldown?.minutes : 0;

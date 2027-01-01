@@ -155,16 +155,22 @@ export function dropAfter(it, k, e) {
 }
 function insertDrop(it, k, e) { it.sets.splice(k + 1, 0, dropAfter(it, k, e)); it.sets.forEach((s, i) => { s.n = i + 1; }); }
 // The set a drop can be added to: the last one finished, of this exercise or of the whole workout.
-export function dropTarget(a, itemUid = null) {
+export const dropTarget = (a, itemUid = null) => droppable(lastDone(a, itemUid));
+// The set finished last, of this exercise or of the whole workout: { it, s, k }.
+export function lastDone(a, itemUid = null) {
   let best = null;
   for (const it of a?.exercises || []) if (!itemUid || it.uid === itemUid) it.sets.forEach((s, k) => { if (s.done && (!best || (s.completedAt || 0) >= (best.s.completedAt || 0))) best = { it, s, k }; });
-  if (!best || best.s.type === 'warmup' || best.it.skipped || !canDrop(getExercise(best.it.exId, S().customExercises))) return null;
-  const next = best.it.sets[best.k + 1]; return next && isDrop(next) && !next.done ? null : best;
+  return best;
 }
-export function addDrop(itemUid) {
+export function droppable(t) {
+  if (!t?.s?.done || t.s.type === 'warmup' || t.it.skipped || !canDrop(getExercise(t.it.exId, S().customExercises))) return null;
+  const next = t.it.sets[t.k + 1]; return next && isDrop(next) && !next.done ? null : t;
+}
+// After the last finished set, or after the finished set `k`.
+export function addDrop(itemUid, k = null) {
   let ok = false;
   mutateActive(a => {
-    const t = dropTarget(a, itemUid); if (!t) return;
+    const it = a.exercises.find(i => i.uid === itemUid), t = k == null ? dropTarget(a, itemUid) : it && droppable({ it, s: it.sets[k], k }); if (!t) return;
     insertDrop(t.it, t.k, getExercise(t.it.exId, S().customExercises)); a.cur = a.exercises.indexOf(t.it); a.rest = null; ok = true;
   });
   return ok;
@@ -172,23 +178,40 @@ export function addDrop(itemUid) {
 export function cancelDrop(itemUid, k) {
   mutateActive(a => { const it = a.exercises.find(i => i.uid === itemUid), s = it?.sets[k]; if (!s || s.done || !isDrop(s)) return; it.sets.splice(k, 1); it.sets.forEach((x, i) => { x.n = i + 1; }); });
 }
+const syncLastDone = a => { a.lastDoneAt = lastDone(a)?.s.completedAt || null; };
+// A finished set becomes one to do again, with its numbers still filled in.
+function reopen(a, { it, s, k }) {
+  s.done = false; delete s.completedAt; delete s.restTaken; delete s.duration;
+  // A drop that was waiting for this set goes away with it.
+  if (!isDrop(s)) while (it.sets[k + 1] && isDrop(it.sets[k + 1]) && !it.sets[k + 1].done) it.sets.splice(k + 1, 1);
+  it.sets.forEach((x, i) => { x.n = i + 1; });
+  if (it.skipped && !it.cutAll) it.skipped = false;
+  a.cur = a.exercises.indexOf(it); a.rest = null; syncLastDone(a);
+}
 export function undoLastSet() {
   let undone = null;
-  mutateActive(a => {
-    let best = null;
-    for (const it of a.exercises) it.sets.forEach((s, i) => { if (s.done && (!best || s.completedAt > best.s.completedAt)) best = { it, s, i }; });
-    if (!best) return;
-    best.s.done = false; delete best.s.completedAt; delete best.s.restTaken; delete best.s.duration;
-    // A drop that was waiting for this set goes away with it.
-    if (!isDrop(best.s)) while (best.it.sets[best.i + 1] && isDrop(best.it.sets[best.i + 1]) && !best.it.sets[best.i + 1].done) best.it.sets.splice(best.i + 1, 1);
-    best.it.sets.forEach((s, i) => { s.n = i + 1; });
-    if (best.it.skipped && !best.it.cutAll) best.it.skipped = false;
-    a.cur = a.exercises.indexOf(best.it); a.rest = null;
-    const prev = a.exercises.flatMap(i => i.sets).filter(s => s.done).sort((x, y) => y.completedAt - x.completedAt)[0];
-    a.lastDoneAt = prev?.completedAt || null;
-    undone = best;
-  });
+  mutateActive(a => { const t = lastDone(a); if (t) { reopen(a, t); undone = t; } });
   return undone;
+}
+// ---- correcting a finished set during the workout ----
+const doneAt = (a, itemUid, k) => { const it = a.exercises.find(i => i.uid === itemUid), s = it?.sets[k]; return s?.done ? { it, s, k } : null; };
+export function reopenSet(itemUid, k) { let ok = false; mutateActive(a => { const t = doneAt(a, itemUid, k); if (t) { reopen(a, t); ok = true; } }); return ok; }
+export function editDoneSet(itemUid, k, vals) {
+  mutateActive(a => {
+    const t = doneAt(a, itemUid, k); if (!t) return; const { it, s } = t, old = s.weight, type = s.type, e = getExercise(it.exId, S().customExercises);
+    Object.assign(s, vals); s.duration = Math.round(setWorkSec(s, e));
+    if (s.weight === old) return;
+    // The wrong weight was carried to the sets still to do, so the right one is too.
+    it.sets.forEach((x, j) => { if (j > k && !x.done && !isDrop(x) && x.type === type && x.weight === old) x.weight = s.weight; });
+    const d = it.sets[k + 1]; if (d && isDrop(d) && !d.done) d.weight = dropWeight(e, s.weight, S().profile);
+  });
+}
+// Takes out a drop that was never done. Returns a function that puts it back.
+export function removeDoneDrop(itemUid, k) {
+  let gone = null;
+  const renumber = (a, it) => { it.sets.forEach((x, i) => { x.n = i + 1; }); syncLastDone(a); };
+  mutateActive(a => { const t = doneAt(a, itemUid, k); if (!t || !isDrop(t.s) || t.it.sets.length < 2) return; gone = deepClone(t.s); t.it.sets.splice(k, 1); renumber(a, t.it); });
+  return gone && (() => mutateActive(a => { const it = a.exercises.find(i => i.uid === itemUid); if (it) { it.sets.splice(k, 0, gone); renumber(a, it); } }));
 }
 // Paused time after a moment, from the logged pauses.
 const pausedSince = (a, t) => (a.pauses || []).reduce((n, [from, to]) => n + Math.max(0, to - Math.max(from, t)), 0);

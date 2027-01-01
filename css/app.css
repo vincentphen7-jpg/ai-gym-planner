@@ -137,7 +137,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 .paused-banner{text-align:center;background:var(--warn-bg);color:var(--on-tile);border-radius:16px;padding:8px;font-weight:600}
 .setlist{display:grid;gap:8px;margin:10px 0}
 .srow{display:grid;grid-template-columns:36px minmax(0,1fr) minmax(0,1fr) 56px;gap:8px;align-items:center;background:var(--card2);border-radius:18px;padding:8px}
-.srow.done{grid-template-columns:36px 1fr 40px}
+.srow.done{appearance:none;border:0;width:100%;min-height:48px;font:inherit;color:inherit;text-align:left;cursor:pointer;grid-template-columns:36px 1fr auto}.srow.done small{padding-right:8px;font-weight:700}
 .sn{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:var(--card);font-size:14px}.srow.done .sn{background:var(--sky);color:var(--on-sky)}
 .sn.t-warmup{color:var(--warn)}.sn.t-drop,.sn.t-failure{color:var(--danger)}
 .fld{position:relative;display:block}.fld input{font-size:20px;font-weight:700;text-align:center;padding:8px 4px 18px;min-height:56px;background:var(--card)}
@@ -345,12 +345,12 @@ body[data-route=active].rest-on{background:var(--rest-top)}
 .rwords b{font-size:min(166px,24vh,calc((100vw - 40px)/(var(--n,4)*.54)));font-weight:800;line-height:.95;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 .rwords span{font-size:20px;display:block}.rwords strong{display:block;font-size:clamp(26px,9vw,36px);font-weight:800;letter-spacing:-.02em;line-height:1.1}
 .rblue{position:absolute;inset:0;background:var(--rest-fill);color:#fff;display:flex;flex-direction:column;clip-path:inset(calc((1 - var(--left,1))*100%) 0 0 0);transition:clip-path 1s linear;padding-bottom:var(--rh)}
-.rest{--rh:196px}.rest.candrop{--rh:256px}
+.rest{--rh:256px}.rest.candrop{--rh:316px}
 .rctl{position:relative;display:grid;grid-template-columns:2fr 3fr;gap:12px;padding:0 20px 20px;height:var(--rh);align-content:end}
 .rctl button{appearance:none;border:0;border-radius:999px;background:var(--rest-soft);color:#fff;font:inherit;font-size:18px;font-weight:800;min-height:48px;padding:0 10px;line-height:1.1;cursor:pointer;display:grid;place-items:center}
-.rctl .wide{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px}.dropbtn{white-space:nowrap}.dropbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.stage .dropbtn{max-width:100%;align-self:flex-start}
+.rctl .wide{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px}.dropbtn,.fixbtn{white-space:nowrap}:is(.dropbtn,.fixbtn) span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.setno .pills{min-width:24px}.stage :is(.dropbtn,.fixbtn){max-width:100%;align-self:flex-start}
 .rctl .tall{min-height:104px}.rctl .go{background:var(--rest-btn);color:var(--rest-btn-ink);font-size:clamp(20px,6.4vw,25px)}
-@media (max-height:760px){.pm{flex-direction:row;gap:8px}.pm button{width:56px;height:56px}.now input{--fs:min(104px,14.5vh,calc((100vw - 236px)/(max(var(--n,2),2)*.62)))}.rctl .tall{min-height:76px}.rest{--rh:160px}.rest.candrop{--rh:220px}.herotop{min-height:150px}}
+@media (max-height:760px){.pm{flex-direction:row;gap:8px}.pm button{width:56px;height:56px}.now input{--fs:min(104px,14.5vh,calc((100vw - 236px)/(max(var(--n,2),2)*.62)))}.rctl .tall{min-height:76px}.rest{--rh:220px}.rest.candrop{--rh:280px}.herotop{min-height:150px}}
 @media (max-height:760px){.suggest span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
 @media (max-height:700px){.candrop .rwords b{font-size:min(120px,15vh)}.candrop .rwords p{font-size:21px}.herotop{min-height:112px;padding-top:10px}.herotop .why{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.mins{margin-bottom:12px}.dome{min-height:92px}.hero h1{font-size:40px;margin-top:4px}}
 @media (max-width:350px){.bignum label{font-size:15px}.bignum label span{max-width:46px}.pm button{width:52px;height:52px}.now input{--fs:min(80px,14.5vh,calc((100vw - 208px)/(max(var(--n,2),2)*.62)))}.setno{font-size:17px}.herotop .why{font-size:14px}}
