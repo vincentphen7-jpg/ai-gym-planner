@@ -1,5 +1,5 @@
 // Turns the fixed programme into a normal plan the rest of the app understands. Pure.
-import { DAYS, DEFAULT_PROGRAMME, PROGRAMMES, programmeOfDay } from '../data/programme.js';
+import { CARDIO, DAYS, DEFAULT_PROGRAMME, PROGRAMMES, programmeOfDay } from '../data/programme.js';
 import { getExercise, canDo } from '../data/exercises.js';
 import { CATEGORIES, STAPLES, eligible, fam, alternatives, buildItem, estimatePlan, gymEquipSet, limitedIds, mkSet, prescription, rampSets, warmupFor, cooldownFor } from './generator.js';
 import { softLimited } from './limits.js';
@@ -26,7 +26,8 @@ export function suggestProgramme(profile, gym) {
   const equip = gymEquipSet(gym), days = parseInt(profile.freq) || 4;
   const fits = id => { const l = Object.values(PROGRAMMES[id].days).flatMap(d => d.short); return l.filter(i => canDo(getExercise(i.id), equip)).length / l.length; };
   if (profile.goal === 'strength' && profile.experience !== 'beginner' && fits('strength') > 0.6) return 'strength';
-  const id = days <= 2 ? 'busy' : days === 3 ? 'full_body' : days === 4 ? 'upper_lower' : 'five_day';
+  if (profile.goal === 'fat_loss' && days >= 3 && fits('fat_loss') >= 0.6) return 'fat_loss';
+  const id = days === 4 && ['muscle', 'recomp'].includes(profile.goal) ? 'growth' : days <= 2 ? 'busy' : days === 3 ? 'full_body' : days === 4 ? 'upper_lower' : 'five_day';
   return fits(id) < 0.6 && fits('dumbbell') > fits(id) ? 'dumbbell' : id;
 }
 
@@ -87,6 +88,11 @@ export function buildProgrammePlan(day, version, ctx) {
     it.sets = Array.from({ length: n }, (_, k) => mkSet(k + 1, it.rec.weight, targetFor(it.rec, k, it.repMax)));
     if (spec.ss) { groups[spec.ss] = groups[spec.ss] || []; groups[spec.ss].push(it); }
     exercises.push(it);
+  }
+  if (d.cardio) { // after the weights, so the lifting does not suffer
+    const min = d.cardio[version === 60 ? 1 : 0], id = CARDIO.find(x => usable(x) && !used.has(x));
+    if (id) exercises.push(Object.assign(buildItem(get(id), profile, history, false, ['Easy cardio after the weights, to burn more without hurting your lifting'], 'cardio'), { repMin: min, repMax: min, rest: 0, restBase: 0, sets: [mkSet(1, '', min)], rpe: [4, 6] }));
+    else notes.push(`No suitable cardio machine: walk briskly for ${min} minutes afterwards if you can.`);
   }
   // Still short because little is allowed: one more set each, up to four.
   if (out.length && exercises.length) for (const it of exercises) {

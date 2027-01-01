@@ -109,8 +109,52 @@ const STRENGTH = {
   },
 };
 
+// Built on the 2026 ACSM position stand on resistance training (Med Sci Sports Exerc 58(4):851–872): 10 or more sets per muscle a week in the 60 minute
+// version, every muscle twice, adding weight or repetitions over time. tests/v112.mjs counts the sets.
+const GROWTH = {
+  name: 'Muscle Growth programme', goal: 'For muscle growth', level: 'Every level', about: 'The most complete one for building muscle: every big muscle gets 10 or more sets a week, spread over two days.',
+  why: ['10 or more sets per muscle a week gave more growth than fewer sets (American College of Sports Medicine, 2026). You reach that with the 60 minute versions.', 'How the days are split matters little when the total is the same, so each session stays short enough to keep up.', 'Adding a little weight or a repetition over time does the work. You do not have to go until you fail.'],
+  order: ['grow_upper_a', 'grow_lower_a', 'grow_upper_b', 'grow_lower_b'],
+  days: {
+    grow_upper_a: { name: 'Upper 1', weekday: 0, category: 'upper',
+      short: [I('db_bench', 3, 6, 10, 90, ['machine_chest_press', 'db_floor_press']), I('lat_pulldown', 4, 8, 12, 90, ['single_cable_pulldown', 'assisted_pullup']), I('seated_cable_row', 3, 8, 12, 90, ['machine_row', 'db_bent_row']), I('db_lateral', 3, 12, 15, 60, ['cable_lateral'])],
+      long: [I('pec_deck', 3, 10, 15, 60, ['cable_fly', 'band_fly']), I('ez_curl', 4, 8, 12, 60, ['db_curl'], 'arms'), I('cable_pushdown', 4, 8, 12, 60, ['band_pushdown', 'overhead_db_ext'], 'arms')] },
+    grow_lower_a: { name: 'Lower 1', weekday: 1, category: 'lower',
+      short: [I('leg_press', 3, 8, 12, 120, ['hack_squat', 'goblet_squat']), I('db_rdl', 3, 8, 12, 120, ['rdl']), I('leg_ext', 3, 10, 15, 60, ['heel_goblet_squat', 'bw_squat']), I('seated_leg_curl', 2, 10, 15, 60, ['lying_leg_curl', 'band_leg_curl'])],
+      long: [I('hip_abduction', 3, 12, 15, 60, ['cable_hip_abduction', 'band_walk']), I('seated_calf', 3, 10, 15, 60), I('cable_crunch', 3, 10, 15, 60, ['reverse_crunch'])] },
+    grow_upper_b: { name: 'Upper 2', weekday: 3, category: 'upper',
+      short: [I('incline_db_bench', 3, 8, 12, 90, ['incline_smith', 'db_floor_press']), I('machine_row', 3, 8, 12, 90, ['chest_supported_db_row', 'seated_cable_row', 'db_bent_row']), I('close_pulldown', 3, 8, 12, 90, ['lat_pulldown', 'single_cable_pulldown', 'assisted_pullup']), I('cable_lateral', 3, 12, 15, 60, ['db_lateral'])],
+      long: [I('cable_fly', 3, 10, 15, 60, ['pec_deck', 'band_fly']), I('reverse_pec_deck', 3, 12, 15, 60, ['cable_rear_fly', 'db_rear_fly']), I('incline_db_curl', 3, 10, 15, 60, ['db_curl'], 'arms'), I('overhead_cable_ext', 3, 10, 15, 60, ['overhead_db_ext'], 'arms')] },
+    grow_lower_b: { name: 'Lower 2', weekday: 4, category: 'lower',
+      short: [I('hip_thrust', 3, 8, 12, 120, ['smith_hip_thrust', 'db_hip_thrust', 'glute_bridge']), I('hack_squat', 3, 8, 12, 120, ['leg_press', 'goblet_squat']), I('lying_leg_curl', 3, 10, 15, 60, ['seated_leg_curl', 'band_leg_curl'])],
+      long: [I('leg_ext', 3, 12, 15, 60, ['heel_goblet_squat', 'bw_squat']), I('cable_kickback', 2, 12, 15, 60, ['donkey_kick']), I('seated_calf', 3, 12, 15, 60), I('dead_bug', 2, 10, 15, 60)] },
+  },
+};
+
+// Weights and cardio in one session. `cardio` = minutes at the end of the 30 and of the 60 minute version.
+const FAT_LOSS = {
+  name: 'Fat Loss programme', goal: 'For fat loss', level: 'Every level', about: 'Weights to keep your muscle, then easy cardio to burn more, in the same session.',
+  why: ['Weights and cardio together took off about 1 kg more fat than weights alone (2025 review of studies).', 'Lifting while you eat less means you lose more fat and less muscle than with a diet alone (25 trials, 2025 review).', 'Food decides most of it: eat a little less than you use, with enough protein. Without that, no programme takes off much fat.'],
+  order: ['cut_upper_a', 'cut_lower_a', 'cut_upper_b', 'cut_lower_b'],
+  days: {
+    cut_upper_a: { name: 'Fat Loss 1', weekday: 0, category: 'upper', cardio: [10, 15],
+      short: [I('machine_chest_press', 3, 8, 12, 75, ['db_bench', 'db_floor_press']), I('lat_pulldown', 3, 8, 12, 75, ['single_cable_pulldown', 'assisted_pullup']), I('seated_db_press', 2, 8, 12, 75, ['machine_shoulder_press', 'single_db_press'])],
+      long: [I('seated_cable_row', 3, 8, 12, 75, ['machine_row', 'db_bent_row']), I('db_curl', 2, 10, 15, 45, ['cable_curl'], 'arms'), I('cable_pushdown', 2, 10, 15, 45, ['band_pushdown', 'overhead_db_ext'], 'arms')] },
+    cut_lower_a: { name: 'Fat Loss 2', weekday: 1, category: 'lower', cardio: [10, 15],
+      short: [I('leg_press', 3, 8, 12, 90, ['hack_squat', 'goblet_squat']), I('db_rdl', 3, 8, 12, 90, ['rdl'])],
+      long: [I('seated_leg_curl', 3, 10, 15, 60, ['lying_leg_curl', 'band_leg_curl']), I('leg_ext', 2, 12, 15, 60, ['heel_goblet_squat', 'bw_squat']), I('cable_crunch', 2, 10, 15, 60, ['reverse_crunch'])] },
+    cut_upper_b: { name: 'Fat Loss 3', weekday: 3, category: 'upper', cardio: [10, 15],
+      short: [I('incline_db_bench', 3, 8, 12, 75, ['incline_smith', 'db_floor_press']), I('machine_row', 3, 8, 12, 75, ['chest_supported_db_row', 'seated_cable_row', 'db_bent_row']), I('db_lateral', 2, 12, 15, 60, ['cable_lateral'])],
+      long: [I('close_pulldown', 3, 8, 12, 75, ['lat_pulldown', 'single_cable_pulldown', 'assisted_pullup']), I('pec_deck', 2, 12, 15, 60, ['cable_fly', 'band_fly']), I('face_pull', 2, 12, 15, 60, ['band_face_pull', 'db_rear_fly'])] },
+    cut_lower_b: { name: 'Fat Loss 4', weekday: 4, category: 'lower', cardio: [10, 15],
+      short: [I('hip_thrust', 3, 8, 12, 90, ['smith_hip_thrust', 'db_hip_thrust', 'glute_bridge']), I('hack_squat', 3, 8, 12, 90, ['leg_press', 'goblet_squat'])],
+      long: [I('lying_leg_curl', 3, 10, 15, 60, ['seated_leg_curl', 'band_leg_curl']), I('hip_abduction', 2, 12, 15, 60, ['cable_hip_abduction', 'band_walk']), I('dead_bug', 2, 10, 15, 60)] },
+  },
+};
+export const CARDIO = ['bike', 'rower', 'elliptical', 'treadmill_walk']; // joint-friendly first
+
 export const DEFAULT_PROGRAMME = 'upper_lower';
-export const PROGRAMMES = { upper_lower: PROGRAMME, full_body: FULL_BODY, busy: BUSY, five_day: FIVE, dumbbell: HOME, strength: STRENGTH };
+export const PROGRAMMES = { upper_lower: PROGRAMME, growth: GROWTH, fat_loss: FAT_LOSS, full_body: FULL_BODY, busy: BUSY, five_day: FIVE, dumbbell: HOME, strength: STRENGTH };
 // Every day of every programme by its key, and the programme it belongs to.
 export const DAYS = Object.assign({}, ...Object.values(PROGRAMMES).map(p => p.days));
 const OWNER = Object.fromEntries(Object.entries(PROGRAMMES).flatMap(([id, p]) => Object.keys(p.days).map(k => [k, id])));

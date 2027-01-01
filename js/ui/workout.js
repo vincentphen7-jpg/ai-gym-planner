@@ -366,7 +366,7 @@ export function renderProgrammes() {
   const s = S(), mine = followedId(s.weekPlan), best = suggestProgramme(s.profile, store.activeGym());
   const ids = Object.keys(PROGRAMMES), first = [mine, best].filter(Boolean);
   const row = id => { const p = PROGRAMMES[id];
-    return `<button class="rowlink${id === mine ? ' on' : ''}" data-a="progView" data-id="${id}"><div><b>${esc(T(p.name))}</b><p class="small">${perWeek(p)} · ${T(p.level)}</p><p class="mute small">${esc(T(p.about))}</p>${id === mine || id === best ? `<span class="tags">${id === mine ? `<i class="tag accent">✓ ${T('Your programme')}</i>` : ''}${id === best ? `<i class="tag accent">${T('Suggested for you')}</i>` : ''}</span>` : ''}</div><span>›</span></button>`; };
+    return `<button class="rowlink${id === mine ? ' on' : ''}" data-a="progView" data-id="${id}"><div><b>${esc(T(p.name))}</b><p class="small">${perWeek(p)} · ${T(p.level)}</p><p class="mute small">${esc(T(p.about))}</p>${id === mine || id === best || p.goal ? `<span class="tags">${p.goal ? `<i class="tag">${T(p.goal)}</i>` : ''}${id === mine ? `<i class="tag accent">✓ ${T('Your programme')}</i>` : ''}${id === best ? `<i class="tag accent">${T('Suggested for you')}</i>` : ''}</span>` : ''}</div><span>›</span></button>`; };
   return `${tabs('programme')}
   <section class="card"><h2>${T('Ready-made programmes')}</h2><p class="mute">${T('Pick one and the app tells you what to do each day. Exercises adapt to your gym and your limitations.')}</p>
     <div class="stack-list">${[...new Set([...first, ...ids])].map(row).join('')}</div>
@@ -387,8 +387,9 @@ export function renderProgramme() {
     ${wkN <= 2 ? `<p class="note">${T('Weeks 1 and 2 use 2 easy sets per exercise. The full sets below start in week 3.')}</p>` : ''}
     ${following ? `<p class="note">✓ ${T('This is your weekly plan. It repeats every week.')}</p>${P.days.extra ? `<label class="switch"><input type="checkbox" data-c="progExtra" ${hasExtra ? 'checked' : ''}> ${T('Include the optional Saturday')}</label>` : ''}<button class="btn small ghost" data-a="progStop">${T('Stop following')}</button>`
       : `<button class="btn full" data-a="progFollow">${T('Use as my weekly plan')}</button>`}</section>
+  ${P.why ? `<section class="card"><h3>${T('Why this works')}</h3><ul class="dots">${P.why.map(x => `<li>${esc(T(x))}</li>`).join('')}</ul></section>` : ''}
   ${Object.entries(P.days).map(([k, d]) => `<section class="card"><div class="hd"><h3>${esc(T(d.name))}</h3><span class="mute small">${dayName(d.weekday)}${d.optional ? ' · ' + T('optional') : ''}</span></div>
-    <ul class="exlines">${d.short.map(i => line(i)).join('')}${d.long.map(i => line(i, true)).join('')}</ul>${progButtons(k)}</section>`).join('')}`;
+    <ul class="exlines">${d.short.map(i => line(i)).join('')}${d.long.map(i => line(i, true)).join('')}${d.cardio ? `<li><button class="exline" data-a="info" data-id="bike">${thumb('bike')}<span><b>${T('Easy cardio')}</b><br>${d.cardio.join(' / ')} ${T('min')} · ${T('you can still talk')}</span></button></li>` : ''}</ul>${progButtons(k)}</section>`).join('')}`;
 }
 on('progFollow', () => {
   if (!S().weekPlan) return follow();

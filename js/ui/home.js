@@ -61,7 +61,7 @@ export function renderHome() {
     <p class="hello">${esc([greet, s.profile.name].filter(Boolean).join(', '))} · ${esc(dateLabel(Date.now()))}</p>
     <h1${T(jp.name).length > 16 ? ' class="long"' : ''}>${T(jp.rest ? 'Next' : 'Today')}<br>${esc(T(jp.name))}</h1>
     <div class="herotop">${tileArt(heroExercise(jp))}
-      <p class="why"><b>${sess ? T('{0} exercises', sess.short.length + (dur === 60 ? sess.long.length : 0)) : T('{0} min', dur)}</b>${esc(T(jp.why))}</p>
+      <p class="why"><b>${sess ? T('{0} exercises', sess.short.length + (dur === 60 ? sess.long.length : 0) + (sess.cardio ? 1 : 0)) : T('{0} min', dur)}</b>${esc(T(jp.why))}</p>
       ${sess ? '' : `<button class="link" data-a="viewRec" data-cat="${jp.category}">${T('See the plan')}</button>`}</div>
     <div class="mins"><p class="lbl">${T('How long do you have?')}</p>${chips(lengths.map(d => [d, d]), { name: 'minutes', selected: dur, action: 'quickPick' })}</div>
     ${sess ? `<button class="dome" data-a="progOpen" data-day="${jp.prog}" data-v="${dur}">${T('Start')}</button>` : `<button class="dome" data-a="startRec" data-cat="${jp.category}">${T('Start')}</button>`}

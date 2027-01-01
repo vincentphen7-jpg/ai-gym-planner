@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.12.0
+Two programmes built on what research shows works best, for muscle growth and for fat loss.
+
+### Added
+- Muscle Growth programme (4 days): 10 or more sets a week for every big muscle in the 60 minute versions.
+- Fat Loss programme (4 days): weights, then 10 or 15 minutes of easy cardio. Without a suitable cardio machine it suggests a walk.
+- Both explain why they work. They are suggested when the goal in Profile and the training days fit.
+
 ## 1.11.0
 More ready-made programmes to choose from.
 
