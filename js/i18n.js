@@ -16,6 +16,7 @@ const ID = {
   'sets': 'set', 'reps': 'repetisi', 'Rest': 'Istirahat', 'Weight': 'Beban', 'Why this exercise': 'Kenapa gerakan ini',
   'Replace': 'Ganti', 'Remove': 'Hapus', 'Skip': 'Lewati', 'Unskip': 'Batal lewati', 'Superset with next': 'Superset dengan berikutnya', 'Unlink superset': 'Lepas superset',
   'Now': 'Sekarang', 'Swipe left or right to change page': 'Geser ke kiri atau kanan untuk pindah halaman',
+  'Drop set after this': 'Drop set setelah ini', 'Remove this drop set': 'Hapus drop set ini', 'Drop set removed': 'Drop set dihapus', 'Not done yet': 'Belum selesai',
   'Drop set': 'Drop set', 'No drop set': 'Batal drop set', 'About 20% lighter than the set before': 'Sekitar 20% lebih ringan dari set sebelumnya', 'No rest. Go on until it is almost too heavy.': 'Tanpa istirahat. Lanjut sampai hampir tidak kuat.', 'comes by itself after the last set, about 20% lighter.': 'muncul sendiri setelah set terakhir, sekitar 20% lebih ringan.', 'Add exercise': 'Tambah gerakan', 'Add set': 'Tambah set', 'Save as template': 'Simpan sebagai template', 'Regenerate': 'Buat ulang',
   'Replace exercise': 'Ganti gerakan', 'Why are you replacing it?': 'Kenapa diganti?', 'Equipment unavailable': 'Alat tidak tersedia', 'Machine currently occupied': 'Mesin sedang dipakai',
   'Exercise too difficult': 'Gerakan terlalu sulit', 'Exercise too easy': 'Gerakan terlalu mudah', 'Discomfort or pain': 'Tidak nyaman di badan', 'Personal preference': 'Preferensi pribadi',
