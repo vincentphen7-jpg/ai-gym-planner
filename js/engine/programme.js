@@ -1,34 +1,42 @@
 // Turns the fixed programme into a normal plan the rest of the app understands. Pure.
-import { PROGRAMME } from '../data/programme.js';
+import { DAYS, DEFAULT_PROGRAMME, PROGRAMMES, programmeOfDay } from '../data/programme.js';
 import { getExercise, canDo } from '../data/exercises.js';
 import { CATEGORIES, STAPLES, eligible, fam, alternatives, buildItem, estimatePlan, gymEquipSet, limitedIds, mkSet, prescription, rampSets, warmupFor, cooldownFor } from './generator.js';
 import { softLimited } from './limits.js';
 import { recommend, targetFor } from './progression.js';
 import { startOfWeek, uid, DAY_MS } from './util.js';
 
-const doneProg = history => history.filter(h => h.endedAt && PROGRAMME.days[h.prog]).sort((a, b) => a.endedAt - b.endedAt);
+const doneProg = (history, id) => history.filter(h => h.endedAt && PROGRAMMES[id].days[h.prog]).sort((a, b) => a.endedAt - b.endedAt);
 
-// Week 1 is the week of the first programme session.
-export function programmeWeek(history, now = Date.now()) {
-  const first = doneProg(history)[0];
+// Week 1 is the week of the first session of that programme.
+export function programmeWeek(history, now = Date.now(), id = DEFAULT_PROGRAMME) {
+  const first = doneProg(history, id)[0];
   if (!first) return 1;
   return Math.max(1, Math.round((startOfWeek(new Date(now)) - startOfWeek(new Date(first.endedAt))) / (7 * DAY_MS)) + 1);
 }
 
 // "Missed a day? Just do the next session on your list."
-export function nextProgrammeDay(history) {
-  const last = doneProg(history).filter(h => PROGRAMME.order.includes(h.prog)).pop();
-  if (!last) return PROGRAMME.order[0];
-  return PROGRAMME.order[(PROGRAMME.order.indexOf(last.prog) + 1) % PROGRAMME.order.length];
+export function nextProgrammeDay(history, id = DEFAULT_PROGRAMME) {
+  const { order } = PROGRAMMES[id], last = doneProg(history, id).filter(h => order.includes(h.prog)).pop();
+  return last ? order[(order.indexOf(last.prog) + 1) % order.length] : order[0];
+}
+
+/** The programme that suits this profile and gym best: what the gym has comes first, then the goal, then the days a week. */
+export function suggestProgramme(profile, gym) {
+  const equip = gymEquipSet(gym), days = parseInt(profile.freq) || 4;
+  const fits = id => { const l = Object.values(PROGRAMMES[id].days).flatMap(d => d.short); return l.filter(i => canDo(getExercise(i.id), equip)).length / l.length; };
+  if (profile.goal === 'strength' && profile.experience !== 'beginner' && fits('strength') > 0.6) return 'strength';
+  const id = days <= 2 ? 'busy' : days === 3 ? 'full_body' : days === 4 ? 'upper_lower' : 'five_day';
+  return fits(id) < 0.6 && fits('dumbbell') > fits(id) ? 'dumbbell' : id;
 }
 
 export const versionFor = minutes => (minutes >= 45 ? 60 : 30);
 
 export function buildProgrammePlan(day, version, ctx) {
-  const d = PROGRAMME.days[day];
+  const d = DAYS[day], progId = programmeOfDay(day);
   const { profile, gym, history = [], custom = [], now = Date.now() } = ctx;
   const equip = gymEquipSet(gym), avoid = limitedIds(profile, custom), disliked = new Set(profile.disliked || []);
-  const week = programmeWeek(history, now), easy = week <= 2;
+  const week = programmeWeek(history, now, progId), easy = week <= 2;
   const usable = id => { const e = getExercise(id, custom); return e && canDo(e, equip) && !avoid.has(id) && !disliked.has(id); };
   const notes = [], swaps = [], limitSwaps = [], exercises = [], used = new Set(), groups = {};
   if (easy) notes.push(`Week ${week} of your programme: 2 easy sets per exercise while you learn the movements.`);
@@ -70,7 +78,7 @@ export function buildProgrammePlan(day, version, ctx) {
     const orig = get(spec.id);
     if (id !== spec.id) (avoid.has(spec.id) ? limitSwaps : swaps).push(`${orig.name} → ${get(id).name}`);
     const e = getExercise(id, custom);
-    const it = buildItem(e, profile, history, false, ['Part of your Upper/Lower programme'], e.primary[0]);
+    const it = buildItem(e, profile, history, false, [progId === DEFAULT_PROGRAMME ? 'Part of your Upper/Lower programme' : `Part of your programme: ${PROGRAMMES[progId].name}`], e.primary[0]);
     // A swap may be a different kind of exercise (e.g. timed), so only keep the rep range when units match.
     if (spec.repMin && (e.load === 'time') === (orig.load === 'time') && e.load !== 'cardio') { it.repMin = spec.repMin; it.repMax = spec.repMax; }
     if (!it.ownRest) it.rest = it.restBase = spec.rest;

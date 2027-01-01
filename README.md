@@ -63,6 +63,7 @@ Need Node 22 and Playwright with Chromium. The browser tests expect the folder o
 | `v17.mjs` | everything new in 1.7; `CHROME=<path to a full Chrome>` adds the rest message |
 | `v19.mjs` | what 1.9 fixed: first weights, coach questions, focus, button sizes, hostile backups |
 | `v110.mjs` | drop sets: logging, undo, planned ones, adding one afterwards, what they count for; `SHOTS=<folder>` saves screenshots |
+| `v111.mjs` | the ready-made programmes: content, every gym, suggestion, following and switching; `SHOTS=<folder>` saves screenshots |
 | `v1101.mjs` | correcting finished sets during the workout: numbers, type, drop sets, not done after all; `SHOTS=<folder>` saves screenshots |
 | `v19-lang.mjs` | opens every screen and presses every kind of button in both languages, lists text that did not change |
 | `scenarios.mjs`, `v11`–`v15.mjs` | everything from earlier versions |

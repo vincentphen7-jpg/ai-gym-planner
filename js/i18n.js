@@ -271,8 +271,40 @@ const ID = {
   "This plan repeats every week until you change it.": "Jadwal ini berulang tiap minggu sampai kamu mengubahnya.",
   "left out: limitation": "dilewati: keterbatasan",
   "Upper/Lower programme": "Program Atas/Bawah",
+  "Programmes": "Program",
+  "Ready-made programmes": "Program siap pakai",
+  "All programmes": "Semua program",
+  "Suggested for you": "Disarankan untukmu",
+  "{0} days a week": "{0} hari seminggu",
+  "30 and 60 minute versions": "versi 30 dan 60 menit",
+  "Pick one and the app tells you what to do each day. Exercises adapt to your gym and your limitations.": "Pilih satu, lalu aplikasi memberi tahu latihanmu tiap hari. Gerakan menyesuaikan gym dan keterbatasanmu.",
+  "The suggestion looks at your training days, goal and the equipment at {0}.": "Saran ini melihat jumlah hari latihan, tujuan, dan alat di {0}.",
+  "Every level": "Semua tingkat",
+  "Good for beginners": "Cocok untuk pemula",
+  "Some experience": "Sudah agak berpengalaman",
+  "Every muscle twice a week, with enough rest in between. A good all-round choice.": "Semua otot dilatih dua kali seminggu dengan istirahat cukup. Pilihan serbaguna yang baik.",
+  "Full Body programme": "Program Seluruh Tubuh",
+  "The whole body every time, always with a rest day after it. Missing a day hurts least here.": "Seluruh tubuh setiap sesi, selalu diikuti hari istirahat. Paling aman kalau ada hari yang terlewat.",
+  "Busy week programme": "Program Minggu Sibuk",
+  "Two sessions that cover the whole body, for weeks with little time.": "Dua sesi yang mencakup seluruh tubuh, saat waktumu sedikit.",
+  "Push Pull Legs + Upper Lower": "Dorong Tarik Kaki + Atas Bawah",
+  "More work per muscle, and each day has its own focus. For when you can really come five times.": "Lebih banyak latihan per otot, dan tiap hari punya fokus sendiri. Untuk kamu yang benar-benar bisa datang lima kali.",
+  "Dumbbell programme": "Program Dumbbell",
+  "Only dumbbells and the floor, for at home, in a hotel or when the gym is packed.": "Cukup dumbbell dan lantai, di rumah, di hotel, atau saat gym penuh.",
+  "Strength programme": "Program Kekuatan",
+  "Get stronger on the big barbell lifts: few repetitions, long rests. Learn the technique first and start light.": "Jadi lebih kuat di gerakan barbel utama: repetisi sedikit, istirahat panjang. Pelajari tekniknya dulu dan mulai ringan.",
+  "Full Body A": "Seluruh Tubuh A",
+  "Dumbbells A": "Dumbbell A",
+  "Strength A": "Kekuatan A",
+  "Full Body B": "Seluruh Tubuh B",
+  "Dumbbells B": "Dumbbell B",
+  "Strength B": "Kekuatan B",
+  "Full Body C": "Seluruh Tubuh C",
+  "Dumbbells C": "Dumbbell C",
+  "Strength C": "Kekuatan C",
+  "Full Body 1": "Seluruh Tubuh 1",
+  "Full Body 2": "Seluruh Tubuh 2",
   "Arms, shoulders & cardio": "Lengan, bahu & kardio",
-  "Four days a week, each with a 30 and a 60 minute version. Week {0}.": "Empat hari seminggu, masing-masing versi 30 dan 60 menit. Minggu ke-{0}.",
   "Weeks 1 and 2 use 2 easy sets per exercise. The full sets below start in week 3.": "Minggu 1 dan 2 memakai 2 set ringan per gerakan. Set lengkap di bawah dimulai minggu 3.",
   "This is your weekly plan. It repeats every week.": "Ini jadwal mingguanmu. Berulang tiap minggu.",
   "Include the optional Saturday": "Sertakan hari Sabtu opsional",
@@ -770,6 +802,8 @@ const PATTERNS = [
   [/^Most muscle groups still look fatigued.*$/, 'Sebagian besar otot masih terlihat lelah, jadi disarankan kardio ringan dan pemulihan.'],
   [/^Today's session is done\. This one is next in your programme\.$/, 'Latihan hari ini sudah selesai. Ini sesi berikutnya di programmu.'],
   [/^Today is a rest day in your programme\..*$/, 'Hari ini jadwal istirahat. Kalau tetap mau latihan, ini sesi berikutnya.'],
+  [/^Today's session from your programme: (.+)\.$/, 'Sesi hari ini dari programmu: $1.'],
+  [/^Part of your programme: (.+)$/, 'Bagian dari programmu: $1'],
   [/^Today's session from your weekly plan: (.+)\.$/, 'Sesi hari ini dari jadwal mingguanmu: $1.'],
 ];
 let lang = 'en';
@@ -801,7 +835,7 @@ export const ML = m => T(MUSCLE_LABEL[m] || m);
 export const EL = e => T(EQUIP_LABEL[e] || e);
 // Names the app made itself ("Chest & Triceps") follow the language, also when they were saved in the other one. Your own names stay.
 const OWN_NAMES = ['Push Day', 'Pull Day', 'Leg Day', 'Upper Body', 'Lower Body', 'Full Body', 'Chest & Triceps', 'Back & Biceps', 'Shoulders & Arms', 'Chest & Back', 'Custom Workout', 'AI Recommended Workout', 'Cardio',
-  'Upper A', 'Lower A', 'Upper B', 'Lower B', 'Arms, shoulders & cardio', 'Upper/Lower programme', 'Main Gym', 'Office Gym', 'Hotel Gym', 'Home Gym', 'New Gym'];
+  'Upper A', 'Lower A', 'Upper B', 'Lower B', 'Arms, shoulders & cardio', 'Upper/Lower programme', 'Full Body A', 'Dumbbells A', 'Strength A', 'Full Body B', 'Dumbbells B', 'Strength B', 'Full Body C', 'Dumbbells C', 'Strength C', 'Full Body 1', 'Full Body 2', 'Main Gym', 'Office Gym', 'Hotel Gym', 'Home Gym', 'New Gym'];
 const OLD_ID = { 'Custom Workout': ['Workout Kustom'], 'AI Recommended Workout': ['Workout Rekomendasi AI'] }; // how versions up to 1.8 wrote them
 let toEnglish = null;
 const english = s => { toEnglish ||= new Map([...Object.values(MUSCLE_LABEL), ...OWN_NAMES].flatMap(k => [ID[k], ...(OLD_ID[k] || [])].filter(Boolean).map(v => [v, k]))); return toEnglish.get(s) || s; };

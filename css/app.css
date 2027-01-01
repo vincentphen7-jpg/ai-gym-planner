@@ -418,3 +418,4 @@ body[data-route=welcome] main{display:block;max-width:560px;padding-bottom:calc(
 .list .link,.exsum .link{text-align:left;padding:6px 0;font-weight:700;text-underline-offset:3px;text-decoration-thickness:1px}
 pre.dump{white-space:pre-wrap;overflow-wrap:anywhere;min-height:0;background:var(--card2);border-radius:14px;padding:12px;margin:0}
 .form .switch{display:flex}.limrow .chip:not(.on){background:var(--card)}
+.allprog{margin-bottom:10px}

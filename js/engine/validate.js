@@ -1,7 +1,7 @@
 // Checks for stored data and backup files. Pure.
 import { CATEGORIES } from './generator.js';
 import { SPLITS } from './weekly.js';
-import { PROGRAMME } from '../data/programme.js';
+import { DAYS, PROGRAMMES } from '../data/programme.js';
 export const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const num = Number.isFinite, strs = l => Array.isArray(l) && l.every(x => typeof x === 'string');
 export const isPlan = p => isObj(p) && Array.isArray(p.exercises) && p.exercises.every(i => isObj(i) && typeof i.exId === 'string' && Array.isArray(i.sets) && i.sets.every(isObj));
@@ -32,7 +32,7 @@ export function countState(s) {
 
 // A backup is a file from outside, so it is cleaned before it is used. Only what a person types may hold < > or quotes: those texts are escaped when shown.
 const TYPED = new Set(['name', 'notes', 'note', 'injuryNote', 'text']);
-const KNOWN = { category: v => !!CATEGORIES[v], prog: v => !!PROGRAMME.days[v], split: v => !!SPLITS[v] };
+const KNOWN = { category: v => !!CATEGORIES[v], prog: v => Object.hasOwn(DAYS, v), programme: v => Object.hasOwn(PROGRAMMES, v), split: v => !!SPLITS[v] };
 export function cleanInput(x, key = '', typed = false) {
   if (typeof x === 'string') return typed || TYPED.has(key) ? x : x.replace(/[<>"`]/g, '');
   if (Array.isArray(x)) return x.map(v => cleanInput(v, key, typed));

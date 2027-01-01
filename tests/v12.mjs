@@ -3,7 +3,7 @@ import { openPage } from './pages.mjs';
 import { chromium } from 'playwright';
 import { EXERCISES } from '../js/data/exercises.js';
 import { mediaFor, ARTS, videoSearch } from '../js/data/media.js';
-import { PROGRAMME } from '../js/data/programme.js';
+import { DAYS } from '../js/data/programme.js';
 import fs from 'fs';
 const URL = process.env.APP_URL || 'http://localhost:8080/index.html', SHOTS = process.env.SHOTS;
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -18,7 +18,7 @@ const file = f => new globalThis.URL('../media/' + f, import.meta.url);
 const ids = new Set(EXERCISES.map(e => e.id)), raw = fs.readFileSync(new globalThis.URL('../js/data/media.js', import.meta.url), 'utf8').match(/`\n([\s\S]*?)`;/)[1].trim().split('\n').map(l => l.split(' ')[0]);
 ok('Every mapped id is a real exercise, listed once', raw.every(i => ids.has(i)) && new Set(raw).size === raw.length, raw.length);
 ok('Every picture file exists, no spare ones', ARTS.every(a => fs.existsSync(file(a + '.svg'))) && fs.readdirSync(file('')).filter(f => f.endsWith('.svg')).length === ARTS.length, ARTS.length);
-const prog = Object.values(PROGRAMME.days).flatMap(d => [...d.short, ...d.long]).flatMap(i => [i.id, ...i.alt]);
+const prog = Object.values(DAYS).flatMap(d => [...d.short, ...d.long]).flatMap(i => [i.id, ...i.alt]);
 ok('Every programme exercise and its swaps have a picture', prog.every(mediaFor), prog.filter(i => !mediaFor(i)));
 
 await p.goto(URL); await p.waitForTimeout(500);
