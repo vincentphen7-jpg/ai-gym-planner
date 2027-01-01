@@ -8,6 +8,17 @@ More ready-made programmes to choose from.
 - A page with all programmes. It marks the one that suits your training days, goal and gym, and the one you follow.
 - Each programme keeps its own week count and its own place, so you can switch and come back. Plans and backups from before keep following Upper/Lower.
 
+## 1.10.1
+A finished set can be corrected right away during the workout.
+
+### Added
+- The last finished set is on the rest screen and the Set page, as "✎ 50 × 10". Tap it to change the weight, repetitions, type, RPE or RIR. The other finished sets of the exercise are in the same sheet.
+- From there: add a forgotten drop set after that set, remove a drop set that was not done, or mark the set as not done yet.
+
+### Changed
+- On the Edit page the whole row of a finished set can be tapped.
+- Correcting a weight also corrects the sets still to do that had taken over the wrong one.
+
 ## 1.10.0
 Drop sets can be logged, and the workout has pages to swipe instead of one long page.
 
