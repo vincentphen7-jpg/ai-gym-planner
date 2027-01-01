@@ -7,7 +7,7 @@ import { recoveryMap, STATUS_COLORS, STATUS_LABEL, suggestMuscles } from '../eng
 import { justPlan } from '../engine/generator.js';
 import { allRecentPRs } from '../engine/progression.js';
 import { fmtDur, startOfWeek, localDate, addDays } from '../engine/util.js';
-import { PROGRAMME } from '../data/programme.js';
+import { DAYS, followedId, programmeOfDay, DEFAULT_PROGRAMME } from '../data/programme.js';
 import { mediaFor } from '../data/media.js';
 import { limitedIds } from '../engine/limits.js';
 import { topLift } from '../engine/review.js';
@@ -30,7 +30,7 @@ const ring = f => `<svg class="ring" viewBox="0 0 80 80" aria-hidden="true"><cir
 const HERO_ART = { push: ['db_bench', 'seated_db_press'], pull: ['lat_pulldown', 'seated_cable_row'], legs: ['leg_press', 'hip_thrust'], upper: ['seated_cable_row', 'db_bench'], lower: ['leg_press', 'hip_thrust'], full: ['leg_press', 'lat_pulldown'], chest_tri: ['db_bench', 'cable_pushdown'], back_bi: ['lat_pulldown', 'db_curl'], shoulders_arms: ['seated_db_press', 'db_curl'], chest_back: ['db_bench', 'lat_pulldown'], cardio: ['bike', 'rower'] };
 function heroExercise(jp) {
   const out = limitedIds(S().profile, S().customExercises);
-  const ids = jp.prog ? PROGRAMME.days[jp.prog].short.map(i => i.id) : HERO_ART[jp.category] || HERO_ART.full;
+  const ids = jp.prog ? DAYS[jp.prog].short.map(i => i.id) : HERO_ART[jp.category] || HERO_ART.full;
   return ids.find(id => !out.has(id) && mediaFor(id)) || '';
 }
 
@@ -48,7 +48,7 @@ export function renderHome() {
   const ready = suggestMuscles(rec);
   const { count, target } = weekStats();
   const lift = topLift(s.history, s.customExercises);
-  const sess = jp.prog ? PROGRAMME.days[jp.prog] : null;
+  const sess = jp.prog ? DAYS[jp.prog] : null;
   // The programme comes in one or two lengths; a generated workout in any.
   const lengths = sess ? (sess.long.length ? [30, 60] : [30]) : [...new Set([15, 30, 45, 60, minutes])].sort((x, y) => x - y);
   const dur = sess ? (lengths.includes(quick.minutes) ? quick.minutes : 30) : minutes;
@@ -72,7 +72,7 @@ export function renderHome() {
     <a class="tile navy" href="#progress"><span>${lift ? esc(lift.name) : T('Your best lift')}</span><b class="mid">${lift ? `${W(lift.weight)}${lift.step > 0 ? ` <small>+${wNum(lift.step)}</small>` : ''}` : T('Shows up after your first workout')}</b></a>
     <a class="tile lime" href="#coach"><span class="hd">${T('Ask the coach')}${BUBBLE}</span><span>"${T('How many sets for chest?')}"</span></a>
   </div>
-  <nav class="row wrap others" aria-label="${T('Something else?')}"><a class="btn ghost" href="#workout">${T('Choose it myself')}</a><a class="btn ghost" href="#programme">${T('Upper/Lower programme')}</a></nav>
+  <nav class="row wrap others" aria-label="${T('Something else?')}"><a class="btn ghost" href="#workout">${T('Choose it myself')}</a>${followedId(s.weekPlan) ? `<a class="btn ghost" href="#programme">${T('Your programme')}</a>` : `<a class="btn ghost" href="#programmes">${T('Ready-made programmes')}</a>`}</nav>
   <section class="card">
     <div class="hd"><h3>${T('Muscle recovery')}</h3><a href="#workout" data-a="goGen">${T('Workout')} →</a></div>
     <div class="recmap">${bodyMap({ fill: m => STATUS_COLORS[rec[m].status], interactive: true, labels: [T('Front'), T('Back')] })}</div>
@@ -89,7 +89,7 @@ export function renderHome() {
 }
 
 export function progButtons(day) {
-  const two = PROGRAMME.days[day].long.length;
+  const two = DAYS[day].long.length;
   return `<div class="row wrap">${(two ? [30, 60] : [30]).map((v, i) => `<button class="btn${i ? ' ghost' : ''}" data-a="progOpen" data-day="${day}" data-v="${v}">${T('{0} min version', v)}</button>`).join('')}</div>`;
 }
 on('progOpen', el => { wf.programme(el.dataset.day, +el.dataset.v); go('plan'); });
@@ -114,7 +114,7 @@ export function weekCard() {
     <div class="week">${days.map((d, i) => {
       const ps = plan?.sessions.find(x => x.date === d && x.status !== 'missed');
       const cls = done.has(d) ? 'done' : ps ? 'planned' : '';
-      return `<div class="wd ${cls}${d === today ? ' today' : ''}"><span>${names[i]}</span><i></i><small>${ps ? esc(ps.prog && ps.prog !== 'extra' ? T(PROGRAMME.days[ps.prog].name) : T(SHORT[ps.category] || 'Workout')) : ''}</small></div>`;
+      return `<div class="wd ${cls}${d === today ? ' today' : ''}"><span>${names[i]}</span><i></i><small>${ps ? esc(ps.prog !== 'extra' && programmeOfDay(ps.prog) === DEFAULT_PROGRAMME ? T(DAYS[ps.prog].name) : T(SHORT[ps.category] || 'Workout')) : ''}</small></div>`;
     }).join('')}</div></section>`;
 }
 

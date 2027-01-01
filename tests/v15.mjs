@@ -66,7 +66,7 @@ const low = () => p.evaluate(() => {
 });
 for (const theme of ['light', 'dark', 'amoled']) for (const lang of theme === 'light' ? ['en', 'id'] : ['id']) {
   await set(`window.__gym.store.update(s => { s.settings.theme = '${theme}'; s.settings.lang = '${lang}'; })`); const bad = [], wide = [];
-  for (const h of ['home', 'workout', 'plan', 'programme', 'week', 'library', 'templates', 'progress', 'review', 'coach', 'profile', 'summary']) {
+  for (const h of ['home', 'workout', 'plan', 'programme', 'programmes', 'week', 'library', 'templates', 'progress', 'review', 'coach', 'profile', 'summary']) {
     await p.setViewportSize({ width: 390, height: 844 }); await hash(h); const l = await low(); if (l.length) bad.push([h, ...l]);
     for (const vw of [320, 390, 1200]) { await p.setViewportSize({ width: vw, height: 844 }); if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) wide.push(h + vw); }
   }

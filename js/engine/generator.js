@@ -5,7 +5,7 @@ import { recoveryMap, weeklySets, suggestMuscles } from './recovery.js';
 import { uid, clamp, localDate } from './util.js';
 import { isDrop, isMain, isWorking } from './work.js';
 import { setSeconds, transitionSeconds } from './time.js';
-import { PROGRAMME } from '../data/programme.js';
+import { DAYS, DEFAULT_PROGRAMME, PROGRAMMES, followedId } from '../data/programme.js';
 import { nextProgrammeDay } from './programme.js';
 import { limitedIds, softLimited, hasLimit, legsOut, armsOut, LEG_PARTS } from './limits.js';
 export { limitedIds, setSeconds, transitionSeconds };
@@ -462,12 +462,13 @@ const CAT_GROUPS = { legs: ['legs', 'calves'], push: ['chest', 'shoulders', 'arm
 export function justPlan({ profile, history = [], custom = [], recoveryInputs, now = Date.now(), weekPlan }) {
   const day = localDate(new Date(now));
   const today = weekPlan?.sessions?.find(s => s.date === day && s.status === 'planned');
-  if (weekPlan?.split === 'programme') {
+  const progId = followedId(weekPlan);
+  if (progId) {
     const s = today || weekPlan.sessions.find(x => x.status === 'planned' && x.date >= day);
-    const key = s?.prog || nextProgrammeDay(history), d = PROGRAMME.days[key];
+    const key = s?.prog || nextProgrammeDay(history, progId), d = DAYS[key];
     const doneToday = weekPlan.sessions.some(x => x.date === day && x.status === 'done');
     return { muscles: CATEGORIES[d.category].muscles, name: d.name, category: d.category, prog: key, rest: !today,
-      why: today ? "Today's session from your Upper/Lower programme."
+      why: today ? (progId === DEFAULT_PROGRAMME ? "Today's session from your Upper/Lower programme." : `Today's session from your programme: ${PROGRAMMES[progId].name}.`)
         : doneToday ? "Today's session is done. This one is next in your programme."
         : "Today is a rest day in your programme. If you still want to train, this session is next." };
   }

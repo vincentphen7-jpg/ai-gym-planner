@@ -6,13 +6,13 @@ import { esc, S, on, W, wNum, ex, gymName, plain, plainLine, chips, modal, close
 import { bodyMap } from './bodymap.js';
 import { DURATIONS, CATEGORIES, fam, alternatives, replaceInPlan, buildItem, mkSet, expandMuscles, limitedIds } from '../engine/generator.js';
 import { recoveryMap, STATUS_COLORS } from '../engine/recovery.js';
-import { SPLITS, generateWeek, programmeWeekPlan, recommendedSplit, sessionName } from '../engine/weekly.js';
+import { SPLITS, generateWeek, programmeWeekPlan, recommendedSplit, sessionName, planName } from '../engine/weekly.js';
 import { LIMITS } from '../engine/limits.js';
 import { MUSCLES, allExercises, canDo } from '../data/exercises.js';
 import { gymEquipSet } from '../engine/generator.js';
 import { fromDisplay, uid, localDate, parseLocalDate, deepClone } from '../engine/util.js';
-import { PROGRAMME } from '../data/programme.js';
-import { programmeWeek } from '../engine/programme.js';
+import { PROGRAMMES, DEFAULT_PROGRAMME, followedId } from '../data/programme.js';
+import { programmeWeek, suggestProgramme } from '../engine/programme.js';
 import { canLoad } from './plates.js';
 import { begin } from './start.js';
 import { progressCard } from './exercise.js';
@@ -27,7 +27,7 @@ const open = new Set(); // expanded plan cards
 
 export function tabs(cur) {
   const t = [['workout', 'Generator'], ['plan', 'Plan'], ['programme', 'Programme'], ['week', 'Week'], ['library', 'Library'], ['templates', 'Templates']];
-  return `<h1 class="sr">${T(t.find(([k]) => k === cur)?.[1] || 'Workout')}</h1><nav class="seg" aria-label="${T('Workout')}">${t.map(([k, l]) => `<a href="#${k}"${cur === k ? ' class="on" aria-current="page"' : ''}>${T(l)}</a>`).join('')}</nav>`;
+  return `<h1 class="sr">${T(t.find(([k]) => k === cur)?.[1] || 'Workout')}</h1><nav class="seg" aria-label="${T('Workout')}">${t.map(([k, l]) => `<a href="#${k === 'programme' && cur !== k && !followedId(S().weekPlan) ? 'programmes' : k}"${cur === k ? ' class="on" aria-current="page"' : ''}>${T(l)}</a>`).join('')}</nav>`;
 }
 
 // ---------- generator ----------
@@ -347,7 +347,7 @@ export function renderWeek() {
     <button class="btn full" data-a="wkGen">${T('Generate week')}</button>
     ${wk.preview ? `<div class="preview"><p class="lbl">${T('Preview')} · ${esc(T(SPLITS[wk.preview.split].name))}</p>${list(wk.preview, false)}${wk.preview.warnings.map(w => `<p class="note">${esc(T(w))}</p>`).join('')}<div class="row"><button class="btn" data-a="wkSave">${T('Confirm')}</button><button class="btn ghost" data-a="wkCancel">${T('Cancel')}</button></div></div>` : ''}
   </section>
-  ${plan ? `<section class="card"><div class="hd"><h3>${T('This week')} · ${esc(T(SPLITS[plan.split]?.name || ''))}</h3><button class="btn small ghost" data-a="wkClear">${T('Delete')}</button></div>${syncNotes.map(n => `<p class="note">${esc(T(n))}</p>`).join('')}${list(plan, true)}<p class="mute small">${T('This plan repeats every week until you change it.')}</p></section>` : ''}`;
+  ${plan ? `<section class="card"><div class="hd"><h3>${T('This week')} · ${esc(T(planName(plan)))}</h3><button class="btn small ghost" data-a="wkClear">${T('Delete')}</button></div>${syncNotes.map(n => `<p class="note">${esc(T(n))}</p>`).join('')}${list(plan, true)}<p class="mute small">${T('This plan repeats every week until you change it.')}</p></section>` : ''}`;
 }
 on('wkPick', el => { wk[el.dataset.name] = el.dataset.name === 'days' ? +el.dataset.v : el.dataset.v; if (el.dataset.name === 'days') wk.split = null; go(); });
 on('wkGen', () => { const s = S(); const days = wk.days || ({ '2': 2, '3': 3, '4': 4, '4-5': 4, '5': 5, '6': 6 }[s.profile.freq] || 4); wk.preview = generateWeek({ split: wk.split || recommendedSplit(days), days }); go(); });
@@ -357,30 +357,47 @@ on('wkClear', () => { const w = S().weekPlan; store.update(st => { st.weekPlan =
 on('weekStart', el => { if (el.dataset.prog) wf.programme(el.dataset.prog, S().profile.sessionMin || 45); else wf.generate({ minutes: S().profile.sessionMin || 45, category: el.dataset.cat }); go('plan'); });
 export function setWeekPreview(p) { wk.preview = p; }
 
-// ---------- the built-in programme ----------
+// ---------- the ready-made programmes ----------
+let shown = null; // the programme that is open; otherwise the one being followed
+const cur = () => shown || followedId(S().weekPlan) || DEFAULT_PROGRAMME;
+const perWeek = p => T('{0} days a week', p.order.length);
+export function renderProgrammes() {
+  wf.syncWeekPlan();
+  const s = S(), mine = followedId(s.weekPlan), best = suggestProgramme(s.profile, store.activeGym());
+  const ids = Object.keys(PROGRAMMES), first = [mine, best].filter(Boolean);
+  const row = id => { const p = PROGRAMMES[id];
+    return `<button class="rowlink${id === mine ? ' on' : ''}" data-a="progView" data-id="${id}"><div><b>${esc(T(p.name))}</b><p class="small">${perWeek(p)} · ${T(p.level)}</p><p class="mute small">${esc(T(p.about))}</p>${id === mine || id === best ? `<span class="tags">${id === mine ? `<i class="tag accent">✓ ${T('Your programme')}</i>` : ''}${id === best ? `<i class="tag accent">${T('Suggested for you')}</i>` : ''}</span>` : ''}</div><span>›</span></button>`; };
+  return `${tabs('programme')}
+  <section class="card"><h2>${T('Ready-made programmes')}</h2><p class="mute">${T('Pick one and the app tells you what to do each day. Exercises adapt to your gym and your limitations.')}</p>
+    <div class="stack-list">${[...new Set([...first, ...ids])].map(row).join('')}</div>
+    <p class="mute small">${T('The suggestion looks at your training days, goal and the equipment at {0}.', esc(gymName()))}</p></section>`;
+}
+on('progView', el => { shown = el.dataset.id; go('programme'); });
+
 export function renderProgramme() {
   wf.syncWeekPlan();
-  const s = S(), wkN = programmeWeek(s.history), following = s.weekPlan?.split === 'programme';
+  const s = S(), id = cur(), P = PROGRAMMES[id], wkN = programmeWeek(s.history, Date.now(), id), following = followedId(s.weekPlan) === id;
   const hasExtra = following && s.weekPlan.pattern?.some(p => p.prog === 'extra');
   const bad = limitedIds(s.profile, s.customExercises);
   const dayName = d => new Date(2024, 0, 1 + d).toLocaleDateString(locale(), { weekday: 'long' });
-  const line = (i, long) => `<li class="${bad.has(i.id) ? 'mute' : ''}"><button class="exline" data-a="info" data-id="${i.id}">${thumb(i.id)}<span><b>${esc(ex(i.id).name)}</b>${plainLine(ex(i.id))}<br>${i.id === 'bike' ? `10 ${T('min')}` : `${i.sets} × ${i.repMin === i.repMax ? i.repMin : i.repMin + '–' + i.repMax}`}${i.ss ? ` · ${T('Superset')}` : ''}${long ? ` <i class="tag">60 ${T('min')}</i>` : ''}${bad.has(i.id) ? ` · ${T('left out: limitation')}` : ''}</span></button></li>`;
+  const line = (i, long) => `<li class="${bad.has(i.id) ? 'mute' : ''}"><button class="exline" data-a="info" data-id="${i.id}">${thumb(i.id)}<span><b>${esc(ex(i.id).name)}</b>${plainLine(ex(i.id))}<br>${i.id === 'bike' ? `10 ${T('min')}` : `${i.sets} × ${i.repMin === i.repMax ? i.repMin : i.repMin + '–' + i.repMax}${ex(i.id).load === 'time' ? ' ' + T('sec') : ''}`}${i.ss ? ` · ${T('Superset')}` : ''}${long ? ` <i class="tag">60 ${T('min')}</i>` : ''}${bad.has(i.id) ? ` · ${T('left out: limitation')}` : ''}</span></button></li>`;
   return `${tabs('programme')}
-  <section class="card"><h2>${T('Upper/Lower programme')}</h2><p class="mute">${T('Four days a week, each with a 30 and a 60 minute version. Week {0}.', wkN)}</p>
+  <a class="btn small ghost allprog" href="#programmes">‹ ${T('All programmes')}</a>
+  <section class="card"><h2>${T(P.name)}</h2><p class="mute">${esc(T(P.about))}</p><p class="mute small">${perWeek(P)} · ${T(P.level)} · ${T('30 and 60 minute versions')} · ${T('Week {0}', wkN)}</p>
     ${wkN <= 2 ? `<p class="note">${T('Weeks 1 and 2 use 2 easy sets per exercise. The full sets below start in week 3.')}</p>` : ''}
-    ${following ? `<p class="note">✓ ${T('This is your weekly plan. It repeats every week.')}</p><label class="switch"><input type="checkbox" data-c="progExtra" ${hasExtra ? 'checked' : ''}> ${T('Include the optional Saturday')}</label><button class="btn small ghost" data-a="progStop">${T('Stop following')}</button>`
+    ${following ? `<p class="note">✓ ${T('This is your weekly plan. It repeats every week.')}</p>${P.days.extra ? `<label class="switch"><input type="checkbox" data-c="progExtra" ${hasExtra ? 'checked' : ''}> ${T('Include the optional Saturday')}</label>` : ''}<button class="btn small ghost" data-a="progStop">${T('Stop following')}</button>`
       : `<button class="btn full" data-a="progFollow">${T('Use as my weekly plan')}</button>`}</section>
-  ${Object.entries(PROGRAMME.days).map(([k, d]) => `<section class="card"><div class="hd"><h3>${esc(T(d.name))}</h3><span class="mute small">${dayName(d.weekday)}${d.optional ? ' · ' + T('optional') : ''}</span></div>
+  ${Object.entries(P.days).map(([k, d]) => `<section class="card"><div class="hd"><h3>${esc(T(d.name))}</h3><span class="mute small">${dayName(d.weekday)}${d.optional ? ' · ' + T('optional') : ''}</span></div>
     <ul class="exlines">${d.short.map(i => line(i)).join('')}${d.long.map(i => line(i, true)).join('')}</ul>${progButtons(k)}</section>`).join('')}`;
 }
 on('progFollow', () => {
   if (!S().weekPlan) return follow();
-  modal(`<h2>${T('Replace your weekly plan?')}</h2><p class="mute">${T('Your current weekly plan ({0}) will be replaced. Your workout history stays.', T(SPLITS[S().weekPlan.split]?.name || ''))}</p><div class="row"><button class="btn" data-a="progFollowGo">${T('Replace')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>`);
+  modal(`<h2>${T('Replace your weekly plan?')}</h2><p class="mute">${T('Your current weekly plan ({0}) will be replaced. Your workout history stays.', T(planName(S().weekPlan)))}</p><div class="row"><button class="btn" data-a="progFollowGo">${T('Replace')}</button><button class="btn ghost" data-a="closeModal">${T('Cancel')}</button></div>`);
 });
-function follow(extra = false) { store.update(st => { st.weekPlan = programmeWeekPlan(extra, undefined, st.history); }); wf.syncWeekPlan(); closeModal(); toast(T('Saved')); go(); }
+function follow(extra = false) { store.update(st => { st.weekPlan = programmeWeekPlan(extra, undefined, st.history, cur()); }); wf.syncWeekPlan(); closeModal(); toast(T('Saved')); go(); }
 on('progFollowGo', () => follow());
 on('progExtra', el => follow(el.checked));
-on('progStop', () => { store.update(st => { st.weekPlan = null; }); go(); });
+on('progStop', () => { shown = cur(); store.update(st => { st.weekPlan = null; }); go(); });
 
 // ---------- templates ----------
 export function renderTemplates() {

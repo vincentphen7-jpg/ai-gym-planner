@@ -10,7 +10,7 @@ await p.goto(URL_); await p.waitForFunction(() => window.__booted); await click(
 
 await test('home', async () => {
   await hash('home'); ok('Home has one workout to start', await has('main .dome') === 1 && await has('main [data-a=progOpen]') === 0 && await has('main .mins') === 1);
-  ok('Everything else is one tap away', await has('.others a[href="#workout"]') === 1 && await has('.others a[href="#programme"]') === 1);
+  ok('Everything else is one tap away', await has('.others a[href="#workout"]') === 1 && await has('.others a[href^="#programme"]') === 1);
   await hash('progress'); ok('Progress without workouts: one message, weight and measurements, no empty charts', await has('.empty-state') === 1 && await has('main section') <= 3, await has('main section')); });
 
 await test('active', async () => {

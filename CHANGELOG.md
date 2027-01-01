@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.0
+More ready-made programmes to choose from.
+
+### Added
+- Five programmes next to Upper/Lower: Full Body (3 days), Busy week (2), Push Pull Legs + Upper Lower (5), Dumbbell (3) and Strength (3). Each day has a 30 and a 60 minute version.
+- A page with all programmes. It marks the one that suits your training days, goal and gym, and the one you follow.
+- Each programme keeps its own week count and its own place, so you can switch and come back. Plans and backups from before keep following Upper/Lower.
+
 ## 1.10.0
 Drop sets can be logged, and the workout has pages to swipe instead of one long page.
 

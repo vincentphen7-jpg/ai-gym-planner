@@ -3,7 +3,7 @@ import * as store from './store.js';
 import { setLang, T } from './i18n.js';
 import { bindGlobal, S, $, closeModal, focusMark, on, toast, undoRemoved } from './ui/common.js';
 import { renderHome } from './ui/home.js';
-import { renderGenerator, renderPlan, renderWeek, renderTemplates, renderProgramme } from './ui/workout.js';
+import { renderGenerator, renderPlan, renderWeek, renderTemplates, renderProgramme, renderProgrammes } from './ui/workout.js';
 import { renderLibrary } from './ui/library.js';
 import { renderReview } from './ui/review.js';
 import { syncWeekPlan } from './workflow.js';
@@ -21,13 +21,13 @@ import { downloadText } from './ui/common.js';
 
 const VIEWS = {
   home: renderHome, workout: renderGenerator, plan: renderPlan, week: renderWeek, library: renderLibrary, templates: renderTemplates,
-  programme: renderProgramme, review: renderReview, active: renderActive, summary: renderSummary, progress: renderProgress, coach: renderCoach, profile: renderProfile, welcome: renderWelcome,
+  programme: renderProgramme, programmes: renderProgrammes, review: renderReview, active: renderActive, summary: renderSummary, progress: renderProgress, coach: renderCoach, profile: renderProfile, welcome: renderWelcome,
 };
-const TAB_OF = { home: 'home', summary: 'home', workout: 'workout', plan: 'workout', week: 'workout', library: 'workout', templates: 'workout', programme: 'workout', review: 'progress', active: 'workout', progress: 'progress', coach: 'coach', profile: 'profile' };
+const TAB_OF = { home: 'home', summary: 'home', workout: 'workout', plan: 'workout', week: 'workout', library: 'workout', templates: 'workout', programme: 'workout', programmes: 'workout', review: 'progress', active: 'workout', progress: 'progress', coach: 'coach', profile: 'profile' };
 const NAV = [['home', 'Home', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'], ['workout', 'Workout', 'M2 9h3v6H2zM19 9h3v6h-3zM6 6h3v12H6zM15 6h3v12h-3zM9 11h6v2H9z'], ['progress', 'Progress', 'M4 20V10M10 20V4M16 20v-7M22 20H2'], ['coach', 'AI Coach', 'M4 5h16v11H8l-4 4z'], ['profile', 'Profile', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0']];
 
 // What the screen is called, for the tab, the task switcher and screen readers.
-const TITLE = { home: 'Home', workout: 'Workout', plan: 'Plan', week: 'Week', library: 'Library', templates: 'Templates', programme: 'Programme', review: 'Weekly review', active: 'Workout in progress', summary: 'Workout summary', progress: 'Progress', coach: 'AI Coach', profile: 'Profile', welcome: 'Welcome' };
+const TITLE = { home: 'Home', workout: 'Workout', plan: 'Plan', week: 'Week', library: 'Library', templates: 'Templates', programme: 'Programme', programmes: 'Programmes', review: 'Weekly review', active: 'Workout in progress', summary: 'Workout summary', progress: 'Progress', coach: 'AI Coach', profile: 'Profile', welcome: 'Welcome' };
 
 let route = null, lastDay = localDate();
 let booted = false;

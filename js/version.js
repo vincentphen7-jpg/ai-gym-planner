@@ -1,1 +1,1 @@
-export const VERSION = '1.10.0'; // also in sw.js
+export const VERSION = '1.11.0'; // also in sw.js

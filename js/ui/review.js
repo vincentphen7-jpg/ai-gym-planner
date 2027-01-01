@@ -4,6 +4,7 @@ import { T } from '../i18n.js';
 import { S, on, esc, W, dateLabel } from './common.js';
 import { weekReview } from '../engine/review.js';
 import { programmeWeek } from '../engine/programme.js';
+import { followedId } from '../data/programme.js';
 import { addDays, fmtDur, localDate, parseLocalDate, startOfWeek } from '../engine/util.js';
 import { go } from '../app.js';
 
@@ -25,7 +26,7 @@ export function renderReview() {
   const plan = s.weekPlan?.weekStart === weekStart ? s.weekPlan : null;
   const target = plan ? plan.pattern?.length || plan.days : s.weekPlan?.pattern?.length || parseInt(s.profile.freq) || 4;
   const mid = parseLocalDate(weekStart).getTime() + 3 * 86400000;
-  const easyWeek = s.history.some(h => h.prog) && s.weekPlan?.split === 'programme' && programmeWeek(s.history, mid) <= 2;
+  const easyWeek = s.history.some(h => h.prog) && followedId(s.weekPlan) && programmeWeek(s.history, mid, followedId(s.weekPlan)) <= 2;
   const r = weekReview({ history: s.history, custom: s.customExercises, profile: s.profile, weekStart, sessionsTarget: target, easyWeek });
   const d = x => dateLabel(parseLocalDate(x), { day: 'numeric', month: 'short' });
   const pct = v => (v >= 0 ? '+' : '−') + Math.abs(Math.round(v * 100)) + '%';

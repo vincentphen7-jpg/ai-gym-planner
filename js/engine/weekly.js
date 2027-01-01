@@ -3,7 +3,7 @@ import { CATEGORIES } from './generator.js';
 import { localDate, parseLocalDate, addDays, startOfWeek, uid, DAY_MS } from './util.js';
 import { isWorking } from './volume.js';
 import { getExercise } from '../data/exercises.js';
-import { PROGRAMME } from '../data/programme.js';
+import { DAYS, DEFAULT_PROGRAMME, PROGRAMMES, followedId } from '../data/programme.js';
 import { nextProgrammeDay } from './programme.js';
 
 export const SPLITS = {
@@ -73,14 +73,14 @@ export function weekFromPattern(pattern, weekStart, extra = {}) {
 // The programme continues from the last session done, so a short week never skips one.
 function rotate(plan, history) {
   const before = history.filter(h => h.endedAt && localDate(new Date(h.endedAt)) < plan.weekStart);
-  const i = PROGRAMME.order.indexOf(nextProgrammeDay(before));
-  plan.sessions.filter(s => s.prog !== 'extra').forEach((s, k) => { s.prog = PROGRAMME.order[(i + k) % PROGRAMME.order.length]; s.category = PROGRAMME.days[s.prog].category; });
+  const id = followedId(plan), { order } = PROGRAMMES[id], i = order.indexOf(nextProgrammeDay(before, id));
+  plan.sessions.filter(s => s.prog !== 'extra').forEach((s, k) => { s.prog = order[(i + k) % order.length]; s.category = DAYS[s.prog].category; });
   return plan;
 }
-export function programmeWeekPlan(withExtra = false, start = startOfWeek(), history = []) {
-  const keys = withExtra ? [...PROGRAMME.order, 'extra'] : PROGRAMME.order;
-  const pattern = keys.map(k => ({ day: PROGRAMME.days[k].weekday, category: PROGRAMME.days[k].category, prog: k }));
-  return rotate(weekFromPattern(pattern, localDate(start), { split: 'programme' }), history);
+export function programmeWeekPlan(withExtra = false, start = startOfWeek(), history = [], id = DEFAULT_PROGRAMME) {
+  const { order, days } = PROGRAMMES[id], keys = withExtra && days.extra ? [...order, 'extra'] : order;
+  const pattern = keys.map(k => ({ day: days[k].weekday, category: days[k].category, prog: k }));
+  return rotate(weekFromPattern(pattern, localDate(start), { split: 'programme', programme: id }), history);
 }
 
 // Tick off sessions that were really done, move missed ones, and start a fresh week when a new one begins.
@@ -91,7 +91,7 @@ export function syncWeek(plan, history, today = localDate(), custom = []) {
   const monday = localDate(startOfWeek(parseLocalDate(today)));
   if (plan.weekStart < monday) {
     const pattern = plan.pattern || patternOf(generateWeek({ split: plan.split, days: plan.days, start: parseLocalDate(monday) }), monday);
-    const next = weekFromPattern(pattern, monday, { split: plan.split, warnings: plan.warnings });
+    const next = weekFromPattern(pattern, monday, { split: plan.split, ...(plan.programme ? { programme: plan.programme } : {}), warnings: plan.warnings });
     if (plan.split === 'programme') rotate(next, history);
     Object.assign(plan, next); changed = true;
     // Coming back mid-week: sessions before today are rescheduled below like any missed one.
@@ -132,4 +132,5 @@ export function syncWeek(plan, history, today = localDate(), custom = []) {
   return { plan, changed, notes };
 }
 const patternOf = (plan, monday) => plan.sessions.map(s => ({ day: Math.round((parseLocalDate(s.date) - parseLocalDate(monday)) / DAY_MS), category: s.category }));
-export const sessionName = s => s.prog ? PROGRAMME.days[s.prog].name : CATEGORIES[s.category].name;
+export const sessionName = s => DAYS[s.prog] ? DAYS[s.prog].name : CATEGORIES[s.category].name;
+export const planName = plan => PROGRAMMES[followedId(plan)]?.name || SPLITS[plan?.split]?.name || '';
